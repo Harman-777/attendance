@@ -77,8 +77,8 @@
             android:text="Offline or Slow — Tap to Retry"
             android:visibility="gone"
             android:layout_marginTop="20dp"
-            android:backgroundTint="@color/cyan_accent"
-            android:textColor="#090B0E"
+            android:backgroundTint="@color/purple_accent"
+            android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
 

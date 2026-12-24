@@ -873,7 +873,7 @@ document.addEventListener("DOMContentLoaded", function () {
             var hasDue = feeSummary.balance && ["₹0.00", "₹0", "0", "0.00"].indexOf(feeSummary.balance) === -1;
             var dueMeta = feeSummary.due_date ? '<div class="tiny-meta">Last date: ' + escapeHtml(feeSummary.due_date) + '</div>' : '';
             summaryHtml =
-                '<div class="kpi-strip fee-summary-strip" style="grid-template-columns: repeat(3, minmax(0, 1fr));">' +
+                '<div class="kpi-strip fee-summary-strip">' +
                 '<div class="kpi-card"><div class="kpi-label">Total fee</div><div class="kpi-value tabular-nums">' + escapeHtml(feeSummary.total || "—") + '</div></div>' +
                 '<div class="kpi-card"><div class="kpi-label">Paid</div><div class="kpi-value tabular-nums" style="color:var(--status-present-text);">' + escapeHtml(feeSummary.paid || "—") + '</div></div>' +
                 '<div class="kpi-card"><div class="kpi-label">Balance due</div><div class="kpi-value tabular-nums" style="color:' + (hasDue ? 'var(--status-absent-text)' : 'var(--status-present-text)') + ';">' + escapeHtml(feeSummary.balance || "—") + '</div>' + dueMeta + '</div>' +

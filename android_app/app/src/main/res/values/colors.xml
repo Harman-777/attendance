@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_dark">#0B0F17</color>
-    <color name="cyan_accent">#38BDF8</color>
-    <color name="purple_accent">#7C3AED</color>
-    <color name="slate_text">#94A3B8</color>
-    <color name="white_text">#F8FAFC</color>
-    <color name="nav_bar">#0B0F17</color>
+    <color name="bg_dark">#0C0E13</color>
+    <color name="cyan_accent">#60A5FA</color>
+    <color name="purple_accent">#1D4ED8</color>
+    <color name="slate_text">#9CA3B2</color>
+    <color name="white_text">#F4F3EF</color>
+    <color name="nav_bar">#0C0E13</color>
 </resources>

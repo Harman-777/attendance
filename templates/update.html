@@ -2,187 +2,115 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#F8F7F4">
     <title>Krono Update Center — v{{ app_version }}</title>
     <link rel="icon" type="image/svg+xml" href="/static/icons/krono-logo.svg">
     <link rel="manifest" href="/static/manifest.json">
     <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-    <style>
-        :root {
-            --bg-dark: #090d16;
-            --card-bg: rgba(15, 23, 42, 0.85);
-            --border-color: rgba(56, 189, 248, 0.25);
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --cyan: #38bdf8;
-            --green: #4ade80;
-            --blue: #2563eb;
-            --purple: #7c3aed;
-        }
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
-        body {
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }
-        .update-card {
-            background: var(--card-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 20px;
-            max-width: 480px;
-            width: 100%;
-            padding: 28px 24px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
-            backdrop-filter: blur(16px);
-            text-align: center;
-        }
-        .update-badge {
-            display: inline-block;
-            background: rgba(56, 189, 248, 0.15);
-            color: var(--cyan);
-            border: 1px solid rgba(56, 189, 248, 0.3);
-            font-size: 0.78rem;
-            font-weight: 700;
-            padding: 4px 12px;
-            border-radius: 9999px;
-            margin-bottom: 12px;
-            letter-spacing: 0.05em;
-        }
-        .update-title {
-            font-size: 1.45rem;
-            font-weight: 800;
-            margin-bottom: 8px;
-            background: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        .update-desc {
-            color: var(--text-muted);
-            font-size: 0.88rem;
-            line-height: 1.5;
-            margin-bottom: 22px;
-        }
-        .changelog-box {
-            background: rgba(2, 6, 23, 0.6);
-            border: 1px solid rgba(30, 41, 59, 0.8);
-            border-radius: 12px;
-            padding: 14px 16px;
-            text-align: left;
-            margin-bottom: 24px;
-            font-size: 0.82rem;
-            color: #cbd5e1;
-        }
-        .changelog-box b {
-            color: var(--cyan);
-            display: block;
-            margin-bottom: 8px;
-        }
-        .changelog-box li {
-            margin-left: 18px;
-            margin-bottom: 4px;
-        }
-        .btn-action {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            width: 100%;
-            padding: 14px 18px;
-            border-radius: 12px;
-            font-weight: 700;
-            font-size: 0.95rem;
-            text-decoration: none;
-            cursor: pointer;
-            border: none;
-            margin-bottom: 12px;
-            transition: transform 0.15s ease, filter 0.15s ease;
-        }
-        .btn-action:active {
-            transform: scale(0.98);
-        }
-        .btn-primary {
-            background: linear-gradient(135deg, var(--blue) 0%, var(--purple) 100%);
-            color: #fff;
-            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.4);
-        }
-        .btn-secondary {
-            background: rgba(30, 41, 59, 0.8);
-            border: 1px solid rgba(71, 85, 105, 0.6);
-            color: #e2e8f0;
-        }
-        .btn-return {
-            background: transparent;
-            color: var(--text-muted);
-            font-size: 0.85rem;
-            margin-top: 8px;
-            text-decoration: underline;
-            cursor: pointer;
-            border: none;
-        }
-        .copy-confirm {
-            font-size: 0.8rem;
-            color: var(--green);
-            margin-top: 8px;
-            min-height: 18px;
-            font-weight: 600;
-        }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app_hub.css?v={{ app_version }}">
+    <link rel="stylesheet" href="/static/style.css?v={{ app_version }}">
+    <script>
+        (function() {
+            var savedTheme = localStorage.getItem("krono_theme") || "light";
+            document.documentElement.setAttribute("data-theme", savedTheme);
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute("content", savedTheme === "dark" ? "#0C0E13" : "#F8F7F4");
+        })();
+    </script>
 </head>
-<body>
-    <div class="update-card">
-        <span class="update-badge">OFFICIAL UPDATE CENTER</span>
-        <h1 class="update-title">Krono v{{ app_version }}</h1>
-        <p class="update-desc">
-            An updated signed Android APK is ready with native background auto-updates, faster timetable sync, and direct WhatsApp mobile integration.
+<body class="update-page-body">
+    <div class="update-page-topbar">
+        <a href="/" class="update-page-brand">
+            <svg width="26" height="26" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <rect width="100" height="100" rx="22" fill="#1E2433" stroke="rgba(255,255,255,0.14)" stroke-width="3"/>
+                <rect x="22" y="22" width="12" height="56" rx="6" fill="#F8F7F4" />
+                <path d="M 41 53 L 66 28 C 68.5 25.5 72.5 25.5 75 28 C 77.5 30.5 77.5 34.5 75 37 L 53 59 C 51 61 47 61 45 59 Z" fill="#60A5FA" />
+                <path d="M 45 44 L 75 74 C 77.5 76.5 77.5 80.5 75 83 C 72.5 85.5 68.5 85.5 66 83 L 41 58 C 39 56 39 52 41 50 Z" fill="#B91C2E" />
+            </svg>
+            <span>Krono</span>
+        </a>
+        <button type="button" class="krono-theme-toggle" onclick="toggleKronoTheme()" aria-label="Toggle theme" title="Switch light or dark theme">
+            <svg class="theme-sun-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            <svg class="theme-moon-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+    </div>
+
+    <main class="krono-update-dialog" style="max-width: 480px;">
+        <div class="krono-update-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </div>
+        <span class="krono-update-badge">Official Update Center</span>
+        <h1 class="krono-update-title">Krono v{{ app_version }}</h1>
+        <p class="krono-update-desc" style="margin-bottom: 16px;">
+            Download the signed Android APK directly in your system browser. Play Protect clean architecture with zero elevated installer permissions.
         </p>
 
-        <div class="changelog-box">
-            <b>What's New in Krono v{{ app_version }}:</b>
-            <ul>
-                <li>Google Play Protect Clean: Zero elevated installer permissions for trusted device security</li>
-                <li>Studio UI Overhaul: Cosmic Slate Dark Mode + Alabaster Mist Light Mode</li>
-                <li>Floating Mobile Island Dock navigation bar with frosted glass blur</li>
-                <li>Streamlined 1-Click native APK updater with real-time download progress</li>
-                <li>Enhanced tabular marks &amp; attendance prediction calculators</li>
+        <div class="krono-changelog-box">
+            <strong>What&apos;s new in v{{ app_version }}</strong>
+            <ul id="update-changelog-list">
+                <li>Mobile App Optimization: Crisp touch targets, responsive bottom dock, safe-area support, and zero horizontal overflow</li>
+                <li>Reliable APK Updates: Direct system-browser handoff with Play Protect clean architecture</li>
+                <li>Dual-Portal Support: Live full-record sync across AGC UMS (umsagc.in) and AGC LMS (agclms.in)</li>
+                <li>Accurate Attendance &amp; Fees: Exact UMS subject ratios, strict Today&apos;s Attendance, and itemized fee receipts</li>
+                <li>Refined Academic Editorial UI: Light &amp; dark themes across workspace, login, and update center</li>
             </ul>
         </div>
 
-        <a href="/download/Krono.apk" id="btn-direct-download" class="btn-action btn-primary" download>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Download Krono.apk (~58 KB)</span>
-        </a>
+        <div class="krono-update-actions">
+            <button type="button" id="btn-open-browser" class="btn-hub-action btn-hub-primary" onclick="openExternalBrowser(EXTERNAL_APK_DOWNLOAD_URL)">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Download Krono v{{ app_version }} APK in Browser</span>
+            </button>
 
-        <button type="button" id="btn-open-browser" class="btn-action btn-secondary" onclick="openExternalBrowser(EXTERNAL_APK_DOWNLOAD_URL)">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-            <span>Open in External Browser</span>
-        </button>
+            <a href="/download/Krono.apk" id="btn-direct-download" class="btn-hub-action btn-hub-secondary" download>
+                <span>Direct Server Download</span>
+            </a>
 
-        <button type="button" id="btn-copy-update-link" class="btn-action btn-secondary" onclick="copyUpdateLink()">
-            Copy Download Link
-        </button>
+            <button type="button" id="btn-open-downloads" class="btn-hub-action btn-hub-secondary" style="display: none;" onclick="openDownloadsFolder()">
+                <span>Open Downloads Folder</span>
+            </button>
 
-        <button type="button" id="btn-share-update" class="btn-action btn-secondary" onclick="shareUpdateLink()">
-            Share / Open Download Link
-        </button>
+            <button type="button" id="btn-copy-update-link" class="btn-hub-action btn-hub-secondary" onclick="copyUpdateLink()">
+                <span>Copy Direct APK Link</span>
+            </button>
 
-        <p id="copy-status" class="copy-confirm"></p>
+            <button type="button" id="btn-share-update" class="btn-hub-action btn-hub-secondary" onclick="shareUpdateLink()">
+                <span>Share Download Link</span>
+            </button>
+        </div>
 
-        <a href="/" class="btn-return">← Back to Krono</a>
-    </div>
+        <p id="copy-status" class="update-page-status" role="status" aria-live="polite"></p>
+
+        <div style="margin-top: 8px;">
+            <a href="/" class="krono-update-dismiss" style="display: inline-block; text-decoration: none;">← Back to Krono</a>
+        </div>
+    </main>
 
     <script>
         const EXTERNAL_APK_DOWNLOAD_URL = "https://github.com/Harman-777/attendance/raw/main/static/apk/Krono.apk";
         const GITHUB_BROWSER_INTENT_URL = "intent://github.com/Harman-777/attendance/raw/main/static/apk/Krono.apk#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end";
+
+        window.toggleKronoTheme = function () {
+            var cur = document.documentElement.getAttribute("data-theme") || "light";
+            var next = cur === "light" ? "dark" : "light";
+            document.documentElement.setAttribute("data-theme", next);
+            try { localStorage.setItem("krono_theme", next); } catch (e) {}
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute("content", next === "dark" ? "#0C0E13" : "#F8F7F4");
+            if (window.AndroidApp && typeof window.AndroidApp.setSystemBarTheme === "function") {
+                try { window.AndroidApp.setSystemBarTheme(next); } catch (e) {}
+            }
+        };
+
+        function escapeText(value) {
+            return String(value || "").replace(/[&<>"']/g, function (c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+            });
+        }
 
         function openExternalBrowser(url) {
             const targetUrl = url || EXTERNAL_APK_DOWNLOAD_URL;
@@ -190,35 +118,55 @@
                 window.AndroidApp.openExternalBrowser(targetUrl);
                 return;
             }
-            if (/Android|wv/i.test(navigator.userAgent) || window.AndroidApp) {
+            if (/Android.*wv/i.test(navigator.userAgent || "") && targetUrl === EXTERNAL_APK_DOWNLOAD_URL) {
                 window.location.href = GITHUB_BROWSER_INTENT_URL;
+                return;
+            }
+            window.open(targetUrl, "_blank", "noopener,noreferrer");
+        }
+
+        function openDownloadsFolder() {
+            if (window.AndroidApp && typeof window.AndroidApp.openDownloadsFolder === "function") {
+                window.AndroidApp.openDownloadsFolder();
             } else {
-                window.open(targetUrl, "_blank", "noopener,noreferrer");
+                openExternalBrowser(EXTERNAL_APK_DOWNLOAD_URL);
             }
         }
-        const isApk = (window.AndroidApp !== undefined) || (navigator.userAgent && (navigator.userAgent.includes("UltraPortalApp") || /; wv\)/i.test(navigator.userAgent)));
-        const downloadUrl = isApk ? EXTERNAL_APK_DOWNLOAD_URL : (window.location.origin + "/download/Krono.apk");
+
+        function showFeedback(msg) {
+            const p = document.getElementById("copy-status");
+            if (p) {
+                p.textContent = msg;
+                setTimeout(function () { p.textContent = ""; }, 4000);
+            }
+        }
 
         function copyUpdateLink() {
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(EXTERNAL_APK_DOWNLOAD_URL).then(showFeedback);
+                navigator.clipboard.writeText(EXTERNAL_APK_DOWNLOAD_URL).then(function () {
+                    showFeedback("Direct APK link copied to clipboard.");
+                }).catch(function () {
+                    fallbackCopy();
+                });
             } else {
-                const ta = document.createElement("textarea");
-                ta.value = EXTERNAL_APK_DOWNLOAD_URL;
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand("copy");
-                document.body.removeChild(ta);
-                showFeedback();
+                fallbackCopy();
             }
         }
 
-        function showFeedback() {
-            const p = document.getElementById("copy-status");
-            if (p) {
-                p.textContent = "Direct APK download link copied to clipboard!";
-                setTimeout(function () { p.textContent = ""; }, 4000);
+        function fallbackCopy() {
+            const ta = document.createElement("textarea");
+            ta.value = EXTERNAL_APK_DOWNLOAD_URL;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand("copy");
+                showFeedback("Direct APK link copied to clipboard.");
+            } catch (e) {
+                prompt("Copy Krono APK link:", EXTERNAL_APK_DOWNLOAD_URL);
             }
+            document.body.removeChild(ta);
         }
 
         function shareUpdateLink() {
@@ -236,12 +184,35 @@
             }
         }
 
-        // If visited from a native shell with download bridge
-        document.getElementById("btn-direct-download").addEventListener("click", function (e) {
-            if (window.AndroidApp && typeof window.AndroidApp.downloadUpdate === "function") {
-                e.preventDefault();
-                window.AndroidApp.downloadUpdate(EXTERNAL_APK_DOWNLOAD_URL);
+        document.addEventListener("DOMContentLoaded", function () {
+            if (window.AndroidApp && typeof window.AndroidApp.openDownloadsFolder === "function") {
+                var dlBtn = document.getElementById("btn-open-downloads");
+                if (dlBtn) dlBtn.style.display = "flex";
             }
+
+            var directBtn = document.getElementById("btn-direct-download");
+            if (directBtn) {
+                directBtn.addEventListener("click", function (e) {
+                    if (window.AndroidApp || /Android.*wv/i.test(navigator.userAgent || "")) {
+                        e.preventDefault();
+                        openExternalBrowser(EXTERNAL_APK_DOWNLOAD_URL);
+                    }
+                });
+            }
+
+            fetch("/api/app-version?t=" + Date.now(), { cache: "no-store" })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data && Array.isArray(data.changelog) && data.changelog.length > 0) {
+                        var list = document.getElementById("update-changelog-list");
+                        if (list) {
+                            list.innerHTML = data.changelog.map(function (item) {
+                                return "<li>" + escapeText(item) + "</li>";
+                            }).join("");
+                        }
+                    }
+                })
+                .catch(function () {});
         });
     </script>
 </body>

@@ -12,7 +12,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import java.util.List;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -51,8 +54,9 @@ import android.os.Looper;
 
 public class MainActivity extends Activity {
     private static final String PORTAL_URL = "https://attendance-liard-three.vercel.app";
-    private static final int DARK_BG_COLOR = 0xFF0B0F17;
-    private static final int LIGHT_BG_COLOR = 0xFFEBEEF3;
+    private static final String GITHUB_DIRECT_APK_URL = "https://github.com/Harman-777/attendance/raw/main/static/apk/Krono.apk";
+    private static final int DARK_BG_COLOR = 0xFF0C0E13;
+    private static final int LIGHT_BG_COLOR = 0xFFF8F7F4;
     private WebView webView;
     private View splashOverlay;
     private ImageView splashLogo;
@@ -62,6 +66,30 @@ public class MainActivity extends Activity {
     private boolean isSplashDismissed = false;
     private long launchTimestamp = 0;
 
+    private String getInstalledVersionName() {
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pInfo != null && pInfo.versionName != null && !pInfo.versionName.isEmpty()) {
+                return pInfo.versionName;
+            }
+        } catch (Exception ignored) {}
+        return "3.5";
+    }
+
+    private int getInstalledVersionCode() {
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pInfo != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    return (int) pInfo.getLongVersionCode();
+                } else {
+                    return pInfo.versionCode;
+                }
+            }
+        } catch (Exception ignored) {}
+        return 17;
+    }
+
     private BroadcastReceiver downloadCompleteReceiver = new BroadcastReceiver() {
 
         @Override
@@ -69,28 +97,7 @@ public class MainActivity extends Activity {
         public void onReceive(Context context, Intent intent) {
             String action = intent != null ? intent.getAction() : null;
             if (DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(action)) {
-                try {
-                    File cacheApk = new File(getCacheDir(), "Krono_update.apk");
-                    if (cacheApk.exists() && cacheApk.length() > 10000) {
-                        installApk(cacheApk);
-                        return;
-                    }
-                    long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                    if (id != -1) {
-                        DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                        if (dm != null) {
-                            Uri downloadedUri = dm.getUriForDownloadedFile(id);
-                            if (downloadedUri != null) {
-                                Intent installIntent = new Intent(Intent.ACTION_VIEW);
-                                installIntent.setDataAndType(downloadedUri, "application/vnd.android.package-archive");
-                                installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                                startActivity(installIntent);
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
+                Toast.makeText(MainActivity.this, "Download complete. Open Downloads to install.", Toast.LENGTH_SHORT).show();
             }
         }
     };
@@ -103,12 +110,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getAppVersion() {
-            return "3.3";
+            return getInstalledVersionName();
         }
 
         @JavascriptInterface
         public int getAppVersionCode() {
-            return 15;
+            return getInstalledVersionCode();
         }
 
         @JavascriptInterface
@@ -171,8 +178,7 @@ public class MainActivity extends Activity {
                         if (notificationManager == null) return;
                         Intent intent = new Intent(activity, MainActivity.class);
                         intent.setAction(Intent.ACTION_VIEW);
-                        intent.setData(Uri.parse(PORTAL_URL + "/download/Krono.apk"));
-                        intent.putExtra("action", "krono_update");
+                        intent.setData(Uri.parse(PORTAL_URL + "/update"));
                         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                         PendingIntent pendingIntent = PendingIntent.getActivity(
                             activity,
@@ -288,6 +294,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void openDownloadsFolder() {
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    MainActivity.this.openDownloadsFolder();
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void installDownloadedUpdate() {
             activity.runOnUiThread(new Runnable() {
                 @Override
@@ -318,7 +334,7 @@ public class MainActivity extends Activity {
         if (isSplashDismissed || splashOverlay == null) return;
         isSplashDismissed = true;
         long elapsed = System.currentTimeMillis() - launchTimestamp;
-        long minDuration = 1400;
+        long minDuration = 200;
         long delay = Math.max(0, minDuration - elapsed);
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
 
@@ -328,7 +344,7 @@ public class MainActivity extends Activity {
                 if (splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
                     splashOverlay.animate()
                         .alpha(0f)
-                        .setDuration(350)
+                        .setDuration(180)
                         .withEndAction(new Runnable() {
 
                             @Override
@@ -363,17 +379,75 @@ public class MainActivity extends Activity {
     }
 
     public void openInSystemBrowser(String url) {
+        String targetUrl = url;
+        if (targetUrl == null || targetUrl.trim().isEmpty()) {
+            targetUrl = GITHUB_DIRECT_APK_URL;
+        } else if (targetUrl.startsWith(PORTAL_URL) && (targetUrl.contains("/download/") || targetUrl.toLowerCase().endsWith(".apk"))) {
+            targetUrl = GITHUB_DIRECT_APK_URL;
+        }
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            Uri uri = Uri.parse(targetUrl);
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.addCategory(Intent.CATEGORY_BROWSABLE);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+            PackageManager pm = getPackageManager();
+            String ownPkg = getPackageName();
+            String chosenPkg = null;
+            String[] preferredBrowsers = new String[]{
+                "com.android.chrome",
+                "com.brave.browser",
+                "com.sec.android.app.sbrowser",
+                "org.mozilla.firefox",
+                "com.microsoft.emmx",
+                "com.opera.browser"
+            };
+            Intent probeIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"));
+            probeIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+            List<ResolveInfo> resolved = pm.queryIntentActivities(probeIntent, PackageManager.MATCH_DEFAULT_ONLY);
+            if (resolved != null) {
+                for (String pref : preferredBrowsers) {
+                    for (ResolveInfo ri : resolved) {
+                        if (ri.activityInfo != null && pref.equals(ri.activityInfo.packageName)) {
+                            chosenPkg = pref;
+                            break;
+                        }
+                    }
+                    if (chosenPkg != null) break;
+                }
+                if (chosenPkg == null) {
+                    for (ResolveInfo ri : resolved) {
+                        if (ri.activityInfo != null && ri.activityInfo.packageName != null && !ownPkg.equals(ri.activityInfo.packageName)) {
+                            chosenPkg = ri.activityInfo.packageName;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (chosenPkg != null) {
+                intent.setPackage(chosenPkg);
+            }
             startActivity(intent);
         } catch (Exception e) {
             try {
-                Intent chooser = Intent.createChooser(new Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Open with");
+                Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl));
+                fallback.addCategory(Intent.CATEGORY_BROWSABLE);
+                Intent chooser = Intent.createChooser(fallback, "Open with browser");
                 chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(chooser);
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                Toast.makeText(MainActivity.this, "Could not open browser for download.", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    public void openDownloadsFolder() {
+        try {
+            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            openInSystemBrowser(GITHUB_DIRECT_APK_URL);
         }
     }
     @SuppressLint("SetJavaScriptEnabled")
@@ -473,7 +547,12 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " KronoApp/3.3");
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setSupportMultipleWindows(false);
+        settings.setTextZoom(100);
+        settings.setUserAgentString(settings.getUserAgentString() + " KronoApp/" + getInstalledVersionName());
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         // Enable Cookies
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
@@ -520,7 +599,7 @@ public class MainActivity extends Activity {
                         return true;
                     }
                     if (url.contains("/download/") || url.endsWith(".apk")) {
-                        startDownload(url);
+                        openInSystemBrowser(GITHUB_DIRECT_APK_URL);
                         return true;
                     }
                 }
@@ -568,150 +647,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void installApk(File apkFile) {
-        if (apkFile == null || !apkFile.exists() || apkFile.length() < 10000) {
-            Toast.makeText(MainActivity.this, "Update package incomplete. Please retry.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        try {
-            Intent installIntent = new Intent(Intent.ACTION_VIEW);
-            Uri contentUri = Uri.parse("content://" + GenericFileProvider.AUTHORITY + "/Krono_update.apk");
-            installIntent.setDataAndType(contentUri, "application/vnd.android.package-archive");
-            installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-
-            startActivity(installIntent);
-        } catch (Exception e) {
-            // Safe fallback to system browser download
-            openInSystemBrowser(PORTAL_URL + "/download/Krono.apk");
-        }
-    }
-
-    public void startDownload(final String url) {
-        runOnUiThread(new Runnable() {
-
-            @Override
-
-            public void run() {
-                Toast.makeText(MainActivity.this, "Downloading Krono update...", Toast.LENGTH_SHORT).show();
-            }
-        });
-        new Thread(new Runnable() {
-
-            @Override
-
-            public void run() {
-                boolean fastSuccess = false;
-                HttpURLConnection conn = null;
-                InputStream in = null;
-                FileOutputStream out = null;
-                try {
-                    String currentUrl = url;
-                    for (int r = 0; r < 4; r++) {
-                        URL u = new URL(currentUrl);
-                        conn = (HttpURLConnection) u.openConnection();
-                        conn.setInstanceFollowRedirects(true);
-                        conn.setConnectTimeout(15000);
-                        conn.setReadTimeout(20000);
-                        conn.setRequestProperty("User-Agent", "Mozilla/5.0 KronoApp/3.3");
-                        conn.connect();
-                        int code = conn.getResponseCode();
-                        if (code >= 300 && code < 400) {
-                            String loc = conn.getHeaderField("Location");
-                            if (loc != null && !loc.isEmpty()) {
-                                currentUrl = loc;
-                                conn.disconnect();
-                                continue;
-                            }
-                        }
-                        break;
-                    }
-                    if (conn != null && conn.getResponseCode() == HttpURLConnection.HTTP_OK) {
-                        int fileLength = conn.getContentLength();
-                        File cacheApk = new File(getCacheDir(), "Krono_update.apk");
-                        in = conn.getInputStream();
-                        out = new FileOutputStream(cacheApk);
-                        byte[] buffer = new byte[8192];
-                        int bytesRead;
-                        long totalRead = 0;
-                        long lastTime = 0;
-                        while ((bytesRead = in.read(buffer)) != -1) {
-                            out.write(buffer, 0, bytesRead);
-                            totalRead += bytesRead;
-                            long now = System.currentTimeMillis();
-                            if (fileLength > 0 && (now - lastTime > 250)) {
-                                lastTime = now;
-                                final int progress = Math.min(99, (int) ((totalRead * 100) / fileLength));
-                                runOnUiThread(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        if (webView != null) {
-                                            webView.evaluateJavascript("if (window.onKronoDownloadProgress) window.onKronoDownloadProgress(" + progress + ");", null);
-                                        }
-                                    }
-                                });
-                            }
-                        }
-                        out.flush();
-                        if (cacheApk.exists() && cacheApk.length() > 10000) {
-                            fastSuccess = true;
-                            runOnUiThread(new Runnable() {
-
-                                @Override
-
-                                public void run() {
-                                    Toast.makeText(MainActivity.this, "Download complete! Opening installer...", Toast.LENGTH_SHORT).show();
-                                    if (webView != null) {
-                                        webView.evaluateJavascript("if (window.onKronoDownloadProgress) window.onKronoDownloadProgress(100); if (window.onKronoDownloadComplete) window.onKronoDownloadComplete();", null);
-                                    }
-                                    installApk(new File(getCacheDir(), "Krono_update.apk"));
-                                }
-                            });
-                        }
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                } finally {
-                    try { if (in != null) in.close(); } catch (Exception ignored) {}
-                    try { if (out != null) out.close(); } catch (Exception ignored) {}
-                    try { if (conn != null) conn.disconnect(); } catch (Exception ignored) {}
-                }
-                if (!fastSuccess) {
-                    runOnUiThread(new Runnable() {
-
-                        @Override
-
-                        public void run() {
-                            try {
-                                DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                                if (dm != null) {
-                                    Uri downloadUri = Uri.parse(url);
-                                    DownloadManager.Request request = new DownloadManager.Request(downloadUri);
-                                    request.setTitle("Krono APK Update");
-                                    request.setDescription("Downloading latest Krono.apk...");
-                                    request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Krono.apk");
-                                    request.setMimeType("application/vnd.android.package-archive");
-                                    dm.enqueue(request);
-                                    Toast.makeText(MainActivity.this, "Downloading in background... Check notification bar.", Toast.LENGTH_LONG).show();
-                                    return;
-                                }
-                            } catch (Exception ex) {
-                                ex.printStackTrace();
-                            }
-                            try {
-                                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                Intent chooser = Intent.createChooser(intent, "Download Krono with");
-                                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                startActivity(chooser);
-                            } catch (Exception ignored) {}
-                        }
-                    });
-                }
-            }
-        }).start();
-    }
-
     @Override
     protected void onDestroy() {
         super.onDestroy();
@@ -721,57 +656,7 @@ public class MainActivity extends Activity {
     }
 
     public void installDownloadedApk() {
-        File cacheApk = new File(getCacheDir(), "Krono_update.apk");
-        if (cacheApk.exists() && cacheApk.length() > 10000) {
-            installApk(cacheApk);
-            return;
-        }
-
-        File extApk = new File(getExternalFilesDir(null), "Krono_update.apk");
-        if (extApk.exists() && extApk.length() > 10000) {
-            installApk(extApk);
-            return;
-        }
-
-        File publicApk = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Krono.apk");
-        if (publicApk.exists() && publicApk.length() > 10000) {
-            installApk(publicApk);
-            return;
-        }
-
-        // Query DownloadManager for any completed download
-        try {
-            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-            if (dm != null) {
-                DownloadManager.Query query = new DownloadManager.Query();
-                query.setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL);
-                android.database.Cursor c = dm.query(query);
-                if (c != null) {
-                    try {
-                        while (c.moveToNext()) {
-                            int titleIdx = c.getColumnIndex(DownloadManager.COLUMN_TITLE);
-                            int uriIdx = c.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI);
-                            if (titleIdx != -1 && uriIdx != -1) {
-                                String title = c.getString(titleIdx);
-                                String localUri = c.getString(uriIdx);
-                                if (title != null && (title.contains("Krono") || title.contains("UltraPortal")) && localUri != null) {
-                                    Intent installIntent = new Intent(Intent.ACTION_VIEW);
-                                    installIntent.setDataAndType(Uri.parse(localUri), "application/vnd.android.package-archive");
-                                    installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                                    startActivity(installIntent);
-                                    return;
-                                }
-                            }
-                        }
-                    } finally {
-                        c.close();
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-
-        Toast.makeText(MainActivity.this, "Downloading latest update...", Toast.LENGTH_SHORT).show();
-        startDownload(PORTAL_URL + "/download/Krono.apk");
+        openDownloadsFolder();
     }
 
     private void handleIncomingIntent(Intent intent) {
@@ -780,17 +665,12 @@ public class MainActivity extends Activity {
 
         // Notification Click: User tapped "Download complete" in Android notification shade
         if (DownloadManager.ACTION_NOTIFICATION_CLICKED.equals(action)) {
-            installDownloadedApk();
+            openDownloadsFolder();
             return;
         }
 
         if ("krono_update".equals(intent.getStringExtra("action"))) {
-            File cacheApk = new File(getCacheDir(), "Krono_update.apk");
-            if (cacheApk.exists() && cacheApk.length() > 10000) {
-                installApk(cacheApk);
-            } else {
-                startDownload(PORTAL_URL + "/download/Krono.apk");
-            }
+            openInSystemBrowser(GITHUB_DIRECT_APK_URL);
             return;
         }
 
@@ -798,12 +678,9 @@ public class MainActivity extends Activity {
         if (launchUri != null && launchUri.getPath() != null) {
             String path = launchUri.getPath();
             if (path.contains("/download/") || path.endsWith(".apk")) {
-                File cacheApk = new File(getCacheDir(), "Krono_update.apk");
-                if (cacheApk.exists() && cacheApk.length() > 10000) {
-                    installApk(cacheApk);
-                    return;
-                }
-                startDownload(launchUri.toString());
+                openInSystemBrowser(GITHUB_DIRECT_APK_URL);
+            } else if (path.startsWith("/update") && webView != null) {
+                webView.loadUrl(PORTAL_URL + "/update");
             }
         }
     }
