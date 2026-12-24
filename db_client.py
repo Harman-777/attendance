@@ -145,40 +145,69 @@ def sync_user_to_supabase(student_id: str, plain_password: str, data: dict, is_l
     old_absents = set(existing.get("known_absents") or []) if existing else set()
     login_count = (existing.get("login_count") or 0) + (1 if is_login_event else 0) if existing else 1
 
-    # Preserve non-empty results, sgpa_trend, fees, rich profile, calendar_records, and subjects from previous cache
+    # Preserve non-empty cached fields cleanly while preventing cross-portal cache bleed
     if existing and existing.get("cached_profile"):
         old_cache = existing["cached_profile"]
-        # Never overwrite a real student name with generic "Student"
-        if not data.get("student_name") or data.get("student_name").strip().lower() == "student":
-            if old_cache.get("student_name") and old_cache.get("student_name").strip().lower() != "student":
-                data["student_name"] = old_cache["student_name"]
-            elif existing.get("student_name") and existing.get("student_name").strip().lower() != "student":
-                data["student_name"] = existing["student_name"]
-        if not data.get("calendar_records") and old_cache.get("calendar_records"):
-            data["calendar_records"] = old_cache["calendar_records"]
-        if not data.get("subjects") and old_cache.get("subjects"):
-            data["subjects"] = old_cache["subjects"]
-        if not data.get("today_attendance") and old_cache.get("today_attendance"):
-            data["today_attendance"] = old_cache["today_attendance"]
-        if not data.get("latest_attendance_date") and old_cache.get("latest_attendance_date"):
-            data["latest_attendance_date"] = old_cache["latest_attendance_date"]
-        if not data.get("latest_attendance_records") and old_cache.get("latest_attendance_records"):
-            data["latest_attendance_records"] = old_cache["latest_attendance_records"]
-        if (not data.get("results") or len(data.get("results", [])) == 0) and old_cache.get("results"):
-            data["results"] = old_cache["results"]
-        if not data.get("sgpa_trend") and old_cache.get("sgpa_trend"):
-            data["sgpa_trend"] = old_cache["sgpa_trend"]
-        if not data.get("fees") and old_cache.get("fees"):
-            data["fees"] = old_cache["fees"]
+        is_partial = bool(data.get("partial_load"))
+        same_portal = (old_cache.get("portal_source") or "agclms") == (data.get("portal_source") or "agclms")
 
-        # Preserve rich profile details & photo if incoming is fast-mode placeholder
-        old_prof = old_cache.get("profile") or {}
-        new_prof = data.get("profile") or {}
-        if len(new_prof.get("details", [])) <= 3 and len(old_prof.get("details", [])) > 3:
-            data["profile"] = old_prof
-        elif not new_prof.get("photo_url") and old_prof.get("photo_url"):
-            new_prof["photo_url"] = old_prof.get("photo_url")
-            data["profile"] = new_prof
+        # Never overwrite a real student name with generic "Student" or pure roll digits
+        new_name = str(data.get("student_name") or "").strip()
+        old_name = str(old_cache.get("student_name") or existing.get("student_name") or "").strip()
+        if (not new_name or new_name.lower() == "student" or new_name.isdigit()):
+            if old_name and old_name.lower() != "student" and not old_name.isdigit():
+                data["student_name"] = old_name
+                if data.get("profile") and data["profile"].get("details"):
+                    data["profile"]["details"] = [d for d in data["profile"]["details"] if d[0].lower() != "name"]
+                    data["profile"]["details"].insert(0, ("Name", old_name))
+
+        # Only backfill attendance records when scraping the SAME portal (prevents stale LMS/UMS bleed)
+        if same_portal or is_partial:
+            if not data.get("subjects") and old_cache.get("subjects"):
+                data["subjects"] = old_cache["subjects"]
+            if not data.get("calendar_records") and old_cache.get("calendar_records"):
+                data["calendar_records"] = old_cache["calendar_records"]
+            if not data.get("today_attendance") and old_cache.get("today_attendance"):
+                data["today_attendance"] = old_cache["today_attendance"]
+            if not data.get("latest_attendance_date") and old_cache.get("latest_attendance_date"):
+                data["latest_attendance_date"] = old_cache["latest_attendance_date"]
+            if not data.get("latest_attendance_records") and old_cache.get("latest_attendance_records"):
+                data["latest_attendance_records"] = old_cache["latest_attendance_records"]
+
+        if is_partial:
+            if (not data.get("results") or len(data.get("results", [])) == 0) and old_cache.get("results"):
+                data["results"] = old_cache["results"]
+            if not data.get("sgpa_trend") and old_cache.get("sgpa_trend"):
+                data["sgpa_trend"] = old_cache["sgpa_trend"]
+            if data.get("cgpa") is None and old_cache.get("cgpa") is not None:
+                data["cgpa"] = old_cache["cgpa"]
+            if not data.get("fees") and old_cache.get("fees"):
+                data["fees"] = old_cache["fees"]
+            if not data.get("notices") and old_cache.get("notices"):
+                data["notices"] = old_cache["notices"]
+            for extra_key in ("dashboard_stats", "assignments", "timetable", "internal_marks", "fee_summary", "fee_links", "portal_modules"):
+                if not data.get(extra_key) and old_cache.get(extra_key):
+                    data[extra_key] = old_cache[extra_key]
+
+            old_prof = old_cache.get("profile") or {}
+            new_prof = data.get("profile") or {}
+            if len(new_prof.get("details", [])) <= 3 and len(old_prof.get("details", [])) > 3:
+                data["profile"] = old_prof
+            elif not new_prof.get("photo_url") and old_prof.get("photo_url"):
+                new_prof["photo_url"] = old_prof.get("photo_url")
+                data["profile"] = new_prof
+        else:
+            # Full fresh scrape: keep previous photo only if current scrape didn't return one.
+            old_prof = old_cache.get("profile") or {}
+            new_prof = data.get("profile") or {}
+            if not new_prof.get("photo_url") and old_prof.get("photo_url"):
+                new_prof["photo_url"] = old_prof.get("photo_url")
+                data["profile"] = new_prof
+
+        if not data.get("portal_source") and old_cache.get("portal_source"):
+            data["portal_source"] = old_cache["portal_source"]
+        if not data.get("portal_label") and old_cache.get("portal_label"):
+            data["portal_label"] = old_cache["portal_label"]
 
     current_absent_keys = []
     new_absents = []

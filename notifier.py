@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import smtplib
 import tempfile
@@ -23,7 +24,10 @@ VAPID_CLAIMS = {"sub": "mailto:alerts@krono.app"}
 
 
 def get_cache_path(student_id):
-    return os.path.join(CACHE_DIR, f"snapshot_{student_id}.json")
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "", str(student_id or "").strip().upper())
+    if not safe_id:
+        safe_id = "UNKNOWN"
+    return os.path.join(CACHE_DIR, f"snapshot_{safe_id}.json")
 
 
 def save_snapshot(student_id, data):

@@ -26,8 +26,9 @@ def process_single_user(user_row: dict, force_test: bool = False):
         return
 
     print(f"[SYNC] Checking portal attendance for {student_id} ({student_name})...")
-    client = PortalClient(student_id, plain_pw)
-    data, err = client.get_full_profile()
+    portal_source = (user_row.get("cached_profile") or {}).get("portal_source", "auto")
+    client = PortalClient(student_id, plain_pw, portal_source=portal_source)
+    data, err = client.get_full_profile(fast_mode=False)
 
     if err or not data:
         print(f"[WARN] {student_id}: Portal unreachable or login failed -> {err}")
@@ -72,8 +73,8 @@ def run_background_sync(force_test: bool = False):
         print("No users found. Log in once on the dashboard to register your account.")
         return
 
-    # Process up to 5 accounts concurrently for fast execution
-    with ThreadPoolExecutor(max_workers=5) as executor:
+    # Cap thread pool at 2 to avoid dual-core CPU contention
+    with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [executor.submit(process_single_user, u, force_test) for u in users]
         for f in futures:
             try:

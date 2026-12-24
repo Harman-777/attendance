@@ -4,9 +4,12 @@ import hmac
 import html
 import time
 import hashlib
+import logging
 from datetime import datetime, timedelta
 from functools import wraps
 from urllib.parse import urlparse
+
+logger = logging.getLogger(__name__)
 from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_from_directory, send_file, make_response
 from portal_client import PortalClient, IST
 from notifier import (
@@ -54,8 +57,8 @@ static_dir = next((d for d in possible_static_dirs if os.path.isdir(d)), os.path
 
 app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
 
-APP_VERSION = "3.3"
-APP_VERSION_CODE = 15
+APP_VERSION = "3.4"
+APP_VERSION_CODE = 16
 
 # 1. Deterministic Serverless Secret Key (Prevents cold-start invalidation on Vercel without predictable fallbacks)
 secret_key = os.environ.get("SECRET_KEY", "").strip()
@@ -75,29 +78,24 @@ app.config.update(
 )
 
 
-# 3. Encrypted Session Password Helpers (Prevents plaintext passwords in base64 cookies)
+# 3. Encrypted Session Password Helpers (Never writes plaintext passwords into cookies)
 def set_session_password(plain_password: str):
     if plain_password:
         session["enc_password"] = encrypt_password(plain_password)
-        session["plain_password"] = plain_password
     else:
         session.pop("enc_password", None)
-        session.pop("plain_password", None)
+    session.pop("plain_password", None)
     session.pop("password", None)
 
 
 def get_session_password() -> str:
-    # 1. Direct session password (cryptographically signed inside Flask HTTP-only session cookie)
-    plain = session.get("plain_password") or session.get("password")
-    if plain:
-        return plain
-    # 2. Encrypted session fallback
     enc = session.get("enc_password")
     if enc:
         dec = decrypt_password(enc)
         if dec:
             return dec
-    return ""
+    # Graceful read-only migration for legacy cookies; never written back as plaintext
+    return session.get("plain_password") or session.get("password") or ""
 
 
 # 4. Unspoofable Client IP Extraction on Vercel
@@ -166,12 +164,36 @@ def apply_security_headers(response):
     return response
 
 
+STUDENT_SESSION_KEYS = (
+    "student_id", "password", "plain_password", "enc_password",
+    "portal_cookies", "cookies_owner", "portal_source",
+    "just_logged_in", "fresh_login_synced", "save_vault"
+)
+
+
+def _clear_student_session():
+    """Remove all student-scoped session keys while preserving admin session."""
+    for key in STUDENT_SESSION_KEYS:
+        session.pop(key, None)
+
+
+def _get_owned_cookies(student_id: str):
+    """Return session portal cookies ONLY if bound to the authenticated student_id."""
+    if not student_id:
+        return None
+    owner = (session.get("cookies_owner") or "").strip().upper()
+    if owner and owner == student_id.strip().upper():
+        return session.get("portal_cookies")
+    return None
+
+
 @app.route("/", methods=["GET", "POST"])
 def login():
     error = None
     client_ip = get_trusted_client_ip()
+    selected_portal = "auto"
 
-    # 1. 1-Click Persistent Login: If user is already authenticated, jump straight to dashboard
+    # 1-Click Persistent Login: If user is already authenticated, jump straight to dashboard
     if request.method == "GET":
         if session.get("student_id") and get_session_password():
             return redirect(url_for("dashboard"))
@@ -180,218 +202,105 @@ def login():
         if is_ip_rate_limited(client_ip, max_attempts=10, window_sec=600, scope="student"):
             return render_template(
                 "login.html",
-                error="Too many failed attempts. Your IP is locked out for 10 minutes."
+                error="Too many failed attempts. Your IP is locked out for 10 minutes.",
+                selected_portal=selected_portal
             ), 429
+
+        # Always clear any prior student's session so switching IDs never leaks data/cookies
+        _clear_student_session()
 
         student_id = request.form.get("student_id", "").strip()
         password = request.form.get("password", "").strip()
-        save_vault = request.form.get("save_vault", "1") != "0"
-        session["save_vault"] = save_vault
+        selected_portal = (request.form.get("portal_source") or "auto").strip().lower()
+        if selected_portal not in ("auto", "agclms", "umsagc"):
+            selected_portal = "auto"
+        save_vault = request.form.get("save_vault", "0") == "1"
 
         if not is_valid_student_id(student_id):
-            return render_template("login.html", error="Invalid Student ID format.")
+            return render_template(
+                "login.html",
+                error="Invalid Student ID / Roll Number format.",
+                selected_portal=selected_portal
+            )
 
-        # 1. Fast Path (0.4s Instant Login): If user enabled Cloud Vault in Supabase, verify instantly!
-        db_user = get_user_record(student_id)
-        if db_user and db_user.get("encrypted_password") and db_user.get("cached_profile"):
-            dec_pw = decrypt_password(db_user["encrypted_password"])
-            if dec_pw and dec_pw == password:
-                clear_failed_logins(client_ip, scope="student")
-                session.permanent = True
-                session["student_id"] = student_id
-                set_session_password(password)
-                session["just_logged_in"] = True
-
-                # Check if cached profile already has complete results and non-generic student name
-                cached_prof = db_user.get("cached_profile") or {}
-                has_complete_profile = bool(
-                    cached_prof.get("results")
-                    and len(cached_prof.get("results", [])) > 0
-                    and cached_prof.get("student_name")
-                    and cached_prof.get("student_name").strip().lower() != "student"
-                    and len(cached_prof.get("profile", {}).get("details", [])) > 3
-                )
-
-                # If cached profile is incomplete or cookies missing, authenticate against college portal and enrich
-                if not has_complete_profile or not session.get("portal_cookies"):
-                    try:
-                        client = PortalClient(student_id, password)
-                        auth_ok, _ = client.authenticate()
-                        if auth_ok:
-                            session["portal_cookies"] = client.get_cookies()
-                            if not has_complete_profile:
-                                deep_data, _ = client.get_academic_and_profile()
-                                if deep_data:
-                                    if deep_data.get("student_name") and deep_data["student_name"].lower() != "student":
-                                        cached_prof["student_name"] = deep_data["student_name"]
-                                    if deep_data.get("student_email"):
-                                        cached_prof["student_email"] = deep_data["student_email"]
-                                    if deep_data.get("profile"):
-                                        cached_prof["profile"] = deep_data["profile"]
-                                    if deep_data.get("results"):
-                                        cached_prof["results"] = deep_data["results"]
-                                    if deep_data.get("fees"):
-                                        cached_prof["fees"] = deep_data["fees"]
-                                    cached_prof["partial_load"] = False
-                                    sync_user_to_supabase(student_id, password, cached_prof, is_login_event=True, save_vault=save_vault)
-                                    save_snapshot(student_id, cached_prof)
-                    except Exception as e:
-                        print(f"[Fast Path Enrichment Error]: {e}")
-
-                return redirect(url_for("dashboard"))
-
-        # 2. Standard Path: Authenticate against college portal and save cookies to avoid double login
-        client = PortalClient(student_id, password)
+        # Authenticate live against AGC UMS / AGC LMS (both concurrently in Auto-detect mode)
+        client = PortalClient(student_id, password, portal_source=selected_portal)
         success, err = client.authenticate()
 
         if not success:
+            # Verified offline fallback: allow ONLY when portal is unreachable AND
+            # the supplied password matches the encrypted Supabase vault password.
+            if "Portal unreachable" in (err or ""):
+                db_user = get_user_record(student_id)
+                vault_pw = decrypt_password(db_user["encrypted_password"]) if (db_user and db_user.get("encrypted_password")) else ""
+                cached = (db_user.get("cached_profile") if db_user else None) or load_snapshot(student_id)
+                if vault_pw and hmac.compare_digest(vault_pw, password) and cached:
+                    cached_sid = str(cached.get("student_id") or student_id).strip().upper()
+                    if cached_sid == student_id.upper():
+                        clear_failed_logins(client_ip, scope="student")
+                        cached["is_offline"] = True
+                        save_snapshot(student_id, cached)
+                        session.permanent = True
+                        session["student_id"] = student_id
+                        session["save_vault"] = save_vault
+                        set_session_password(password)
+                        session["portal_source"] = cached.get("portal_source") or selected_portal
+                        session["just_logged_in"] = True
+                        session["fresh_login_synced"] = False
+                        return redirect(url_for("dashboard"))
+
             record_failed_login(client_ip, scope="student")
-            cached = (db_user.get("cached_profile") if db_user else None) or load_snapshot(student_id)
-            if cached and "Portal unreachable" in (err or ""):
-                clear_failed_logins(client_ip, scope="student")
-                session.permanent = True
-                session["student_id"] = student_id
-                set_session_password(password)
-                session["just_logged_in"] = True
-                return redirect(url_for("dashboard"))
             error = err
         else:
             clear_failed_logins(client_ip, scope="student")
             session.permanent = True
             session["student_id"] = student_id
+            session["save_vault"] = save_vault
             set_session_password(password)
             session["portal_cookies"] = client.get_cookies()
+            session["cookies_owner"] = student_id.upper()
+            session["portal_source"] = client.active_source
             session["just_logged_in"] = True
-            try:
-                # 1. Fetch live attendance subjects
-                fast_data, _ = client.get_full_profile(fast_mode=True)
-                if fast_data and fast_data.get("subjects"):
-                    # 2. Concurrently scrape profile details, exam marksheets, and fees right at login (~1.5s)!
-                    deep_data, _ = client.get_academic_and_profile()
-                    if deep_data:
-                        if deep_data.get("student_name") and deep_data["student_name"].lower() != "student":
-                            fast_data["student_name"] = deep_data["student_name"]
-                        if deep_data.get("student_email"):
-                            fast_data["student_email"] = deep_data["student_email"]
-                        if deep_data.get("profile"):
-                            fast_data["profile"] = deep_data["profile"]
-                        if deep_data.get("results"):
-                            fast_data["results"] = deep_data["results"]
-                        if deep_data.get("fees"):
-                            fast_data["fees"] = deep_data["fees"]
-                        fast_data["partial_load"] = False
 
-                    save_snapshot(student_id, fast_data)
-                    sync_user_to_supabase(student_id, password, fast_data, is_login_event=True, save_vault=save_vault)
+            # Guarantee a full fresh fetch of EVERY student detail on every login
+            full_data = None
+            try:
+                full_data, scrape_err = client.get_full_profile(fast_mode=False)
+                if scrape_err:
+                    logger.warning(f"[Login Full Scrape] Warning for {student_id}: {scrape_err}")
+                if full_data:
+                    full_data["student_id"] = str(full_data.get("student_id") or student_id).strip()
+                    full_data["portal_source"] = client.active_source
+                    full_data["portal_label"] = client.portal_label()
+                    sync_user_to_supabase(
+                        student_id, password, full_data,
+                        is_login_event=True, save_vault=save_vault
+                    )
+                    save_snapshot(student_id, full_data)
+                    session["fresh_login_synced"] = True
+                else:
+                    session["fresh_login_synced"] = False
             except Exception as e:
-                print(f"[Login Scrape] Pre-scrape non-fatal error: {e}")
+                logger.warning(f"[Login Full Scrape] Non-fatal error for {student_id}: {e}")
+                session["fresh_login_synced"] = False
+
             return redirect(url_for("dashboard"))
 
-    return render_template("login.html", error=error)
+    return render_template("login.html", error=error, selected_portal=selected_portal)
 
 
-@app.route("/dashboard")
-def dashboard():
-    student_id = session.get("student_id")
-    password = get_session_password()
-    if not student_id or not password:
-        return redirect(url_for("login"))
+def _portal_label_for(src: str) -> str:
+    if src == "dual":
+        return "AGC UMS + AGC LMS"
+    if src == "umsagc":
+        return "AGC UMS (umsagc.in)"
+    return "AGC LMS (agclms.in)"
 
-    is_login_event = session.pop("just_logged_in", False)
-    db_user = get_user_record(student_id)
-    save_vault = session.get("save_vault", True)
 
-    # Cloud Password Vault: Automatically encrypt & save password if enabled (default ON)
-    if save_vault and password:
-        if not db_user or not db_user.get("encrypted_password"):
-            set_vault_password(student_id, plain_password=password, enable=True)
-            db_user = get_user_record(student_id)
-
-    vault_enabled = bool(db_user and db_user.get("encrypted_password"))
-
-    data = None
-    needs_background_sync = False
-
-    # 1. Instant 0.4s Load if we have a cached snapshot in Supabase or local cache
-    if db_user and db_user.get("cached_profile") and db_user["cached_profile"].get("subjects"):
-        data = db_user["cached_profile"]
-        needs_background_sync = True
-    else:
-        local_cache = load_snapshot(student_id)
-        if local_cache and local_cache.get("subjects"):
-            data = local_cache
-            needs_background_sync = True
-
-    # Sanitize student_name & profile details if cache holds generic "Student"
-    if data:
-        if (not data.get("student_name") or data.get("student_name").strip().lower() == "student") and db_user and db_user.get("student_name") and db_user.get("student_name").strip().lower() != "student":
-            data["student_name"] = db_user.get("student_name")
-        if data.get("profile") and data["profile"].get("details"):
-            for i, pair in enumerate(data["profile"]["details"]):
-                if pair[0].lower() == "name" and (not pair[1] or pair[1].strip().lower() == "student") and data.get("student_name") and data.get("student_name").strip().lower() != "student":
-                    data["profile"]["details"][i] = ("Name", data["student_name"])
-
-    # 2. First-Time User Cold Start: Fetch Attendance + Academic details (~2.5 seconds)
+def _ensure_dashboard_derived_fields(data: dict):
+    """Ensure today_date, today_attendance, latest_attendance, portal labels, cgpa, and module lists exist."""
     if not data:
-        client = PortalClient(student_id, password, cookies=session.get("portal_cookies"))
-        data, err = client.get_full_profile(fast_mode=True)
-        if not data:
-            return redirect(url_for("login"))
-        session["portal_cookies"] = client.get_cookies()
-        try:
-            deep_data, _ = client.get_academic_and_profile()
-            if deep_data:
-                if deep_data.get("student_name") and deep_data["student_name"].lower() != "student":
-                    data["student_name"] = deep_data["student_name"]
-                if deep_data.get("student_email"):
-                    data["student_email"] = deep_data["student_email"]
-                if deep_data.get("profile"):
-                    data["profile"] = deep_data["profile"]
-                if deep_data.get("results"):
-                    data["results"] = deep_data["results"]
-                if deep_data.get("fees"):
-                    data["fees"] = deep_data["fees"]
-                data["partial_load"] = False
-        except Exception as e:
-            print(f"[Cold Start Enrichment Error]: {e}")
-
-        sync_user_to_supabase(student_id, password, data, is_login_event=False, save_vault=save_vault)
-        save_snapshot(student_id, data)
-        needs_background_sync = True
-
-    # 3. Dynamic Auto-Enrichment if cache is missing results or has generic "Student"
-    needs_enrichment = bool(
-        data and password and (
-            not data.get("results")
-            or len(data.get("results", [])) == 0
-            or not data.get("student_name")
-            or data.get("student_name").strip().lower() == "student"
-            or len(data.get("profile", {}).get("details", [])) <= 3
-        )
-    )
-    if needs_enrichment:
-        try:
-            client = PortalClient(student_id, password, cookies=session.get("portal_cookies"))
-            deep_data, _ = client.get_academic_and_profile()
-            if deep_data:
-                session["portal_cookies"] = client.get_cookies()
-                if deep_data.get("student_name") and deep_data["student_name"].lower() != "student":
-                    data["student_name"] = deep_data["student_name"]
-                if deep_data.get("student_email"):
-                    data["student_email"] = deep_data["student_email"]
-                if deep_data.get("profile"):
-                    data["profile"] = deep_data["profile"]
-                if deep_data.get("results"):
-                    data["results"] = deep_data["results"]
-                if deep_data.get("fees"):
-                    data["fees"] = deep_data["fees"]
-                data["partial_load"] = False
-                sync_user_to_supabase(student_id, password, data, is_login_event=False, save_vault=save_vault)
-                save_snapshot(student_id, data)
-        except Exception as e:
-            print(f"[Dashboard Enrichment Error]: {e}")
-
-    # Ensure today_date and today_attendance in cached data are always in real-time IST
+        return data
     today_str = datetime.now(IST).strftime("%d-%m-%Y")
     today_pretty = datetime.now(IST).strftime("%a, %d %b %Y")
     data["today_date"] = today_pretty
@@ -400,7 +309,6 @@ def dashboard():
         if r.get("date") == today_str
     ]
 
-    # Compute latest available portal upload fallback if missing
     if not data.get("latest_attendance_date") or not data.get("latest_attendance_records"):
         cal_recs = [r for r in data.get("calendar_records", []) if r.get("date")]
         if cal_recs:
@@ -421,19 +329,101 @@ def dashboard():
                         latest_recs.append(r)
             data["latest_attendance_records"] = latest_recs
 
+    if not data.get("portal_source"):
+        data["portal_source"] = "agclms"
+    if not data.get("portal_label"):
+        data["portal_label"] = _portal_label_for(data["portal_source"])
+
+    if data.get("cgpa") is None and data.get("results"):
+        valid_sgpas = [float(r.get("sgpa") or 0) for r in data["results"] if float(r.get("sgpa") or 0) > 0]
+        data["cgpa"] = round(sum(valid_sgpas) / len(valid_sgpas), 2) if valid_sgpas else None
+
+    for list_key in ("notices", "dashboard_stats", "assignments", "timetable", "internal_marks", "portal_modules", "fee_links"):
+        if not isinstance(data.get(list_key), list):
+            data[list_key] = []
+    if not isinstance(data.get("fee_summary"), dict):
+        data["fee_summary"] = {}
+    return data
+
+
+@app.route("/dashboard")
+def dashboard():
+    student_id = session.get("student_id")
+    password = get_session_password()
+    if not student_id or not password:
+        return redirect(url_for("login"))
+
+    is_login_event = session.pop("just_logged_in", False)
+    fresh_login_synced = session.pop("fresh_login_synced", False)
+    portal_source = session.get("portal_source") or "auto"
+    db_user = get_user_record(student_id)
+    save_vault = session.get("save_vault", False)
+
+    if save_vault and password:
+        if not db_user or not db_user.get("encrypted_password"):
+            set_vault_password(student_id, plain_password=password, enable=True)
+            db_user = get_user_record(student_id)
+
+    vault_enabled = bool(db_user and db_user.get("encrypted_password"))
+
+    data = None
+    force_full_sync = not fresh_login_synced
+
+    local_cache = load_snapshot(student_id)
+    db_cache = (db_user.get("cached_profile") if db_user else None)
+    if fresh_login_synced and local_cache:
+        data = local_cache
+    elif db_cache and (db_cache.get("subjects") or db_cache.get("profile") or db_cache.get("portal_modules")):
+        data = db_cache
+    elif local_cache:
+        data = local_cache
+
+    # Strict ownership guard: discard any cached record that belongs to a different Student ID
+    if data and data.get("student_id"):
+        if str(data["student_id"]).strip().upper() != student_id.strip().upper():
+            logger.warning(f"[Isolation Guard] Discarded mismatched cache {data['student_id']} for session {student_id}")
+            data = None
+            force_full_sync = True
+
+    if data:
+        if (not data.get("student_name") or data.get("student_name").strip().lower() == "student") and db_user and db_user.get("student_name") and db_user.get("student_name").strip().lower() != "student":
+            data["student_name"] = db_user.get("student_name")
+        if data.get("profile") and data["profile"].get("details"):
+            for i, pair in enumerate(data["profile"]["details"]):
+                if pair[0].lower() == "name" and (not pair[1] or pair[1].strip().lower() == "student") and data.get("student_name") and data.get("student_name").strip().lower() != "student":
+                    data["profile"]["details"][i] = ("Name", data["student_name"])
+
+    if not data:
+        client = PortalClient(student_id, password, cookies=_get_owned_cookies(student_id), portal_source=portal_source)
+        data, err = client.get_full_profile(fast_mode=False)
+        if not data:
+            return redirect(url_for("login"))
+        session["portal_cookies"] = client.get_cookies()
+        session["cookies_owner"] = student_id.upper()
+        session["portal_source"] = client.active_source
+        sync_user_to_supabase(student_id, password, data, is_login_event=False, save_vault=save_vault)
+        save_snapshot(student_id, data)
+        force_full_sync = False
+
+    data = _ensure_dashboard_derived_fields(data)
+    if data.get("portal_source") and not session.get("portal_source"):
+        session["portal_source"] = data["portal_source"]
+
     if is_login_event:
         ua = request.headers.get("User-Agent", "")
         ip = get_trusted_client_ip()
         record_login_event(student_id, (data.get("student_name") if data else "Student") or "Student", ua, ip)
 
-    total_present = sum(s["present"] for s in data["subjects"])
-    total_classes = sum(s["total"] for s in data["subjects"])
+    subjects = data.get("subjects") or []
+    total_present = sum(s.get("present", 0) for s in subjects)
+    total_classes = sum(s.get("total", 0) for s in subjects)
     overall_pct = (total_present / total_classes * 100) if total_classes > 0 else 0
 
     danger_subjects = [
-        s for s in data["subjects"]
+        s for s in subjects
         if s.get("danger_level") in ("critical", "warning")
     ]
+    at_risk_count = sum(1 for s in subjects if not s.get("is_exempt") and s.get("total", 0) > 0 and s.get("pct", 0) < 75)
 
     user_feedback = get_user_feedback(student_id)
     admin_announcements = get_user_announcements(student_id)
@@ -443,14 +433,59 @@ def dashboard():
         data=data,
         new_absents=[],
         vault_enabled=vault_enabled,
-        needs_background_sync=needs_background_sync,
+        needs_background_sync=force_full_sync,
+        force_full_sync=force_full_sync,
         danger_subjects=danger_subjects,
+        at_risk_count=at_risk_count,
         overall_present=total_present,
         overall_classes=total_classes,
         overall_pct=round(overall_pct, 2),
+        cgpa=data.get("cgpa"),
         user_feedback=user_feedback,
         admin_announcements=admin_announcements
     )
+
+
+def _sync_json_response(sync_mode: str, data: dict, new_absents):
+    subjects = data.get("subjects") or []
+    total_p = sum(s.get("present", 0) for s in subjects)
+    total_t = sum(s.get("total", 0) for s in subjects)
+    overall_pct = round((total_p / total_t * 100), 2) if total_t > 0 else 0.0
+    return jsonify({
+        "ok": True,
+        "sync_mode": sync_mode,
+        "last_synced": data.get("last_synced"),
+        "student_id": data.get("student_id"),
+        "student_name": data.get("student_name"),
+        "incharge": data.get("incharge"),
+        "portal_source": data.get("portal_source"),
+        "portal_label": data.get("portal_label"),
+        "today_date": data.get("today_date"),
+        "overall_pct": overall_pct,
+        "overall_present": total_p,
+        "overall_classes": total_t,
+        "subjects": subjects,
+        "today_attendance": data.get("today_attendance", []),
+        "latest_attendance_date": data.get("latest_attendance_date"),
+        "latest_attendance_records": data.get("latest_attendance_records", []),
+        "calendar_records": data.get("calendar_records", []),
+        "new_absents": new_absents,
+        "has_results": bool(data.get("results")),
+        "results": data.get("results", []),
+        "sgpa_trend": data.get("sgpa_trend", []),
+        "cgpa": data.get("cgpa"),
+        "fees": data.get("fees", []),
+        "fee_summary": data.get("fee_summary", {}),
+        "fee_links": data.get("fee_links", []),
+        "notices": data.get("notices", []),
+        "dashboard_stats": data.get("dashboard_stats", []),
+        "assignments": data.get("assignments", []),
+        "timetable": data.get("timetable", []),
+        "internal_marks": data.get("internal_marks", []),
+        "portal_modules": data.get("portal_modules", []),
+        "profile": data.get("profile", {}),
+        "partial_was_upgraded": sync_mode != "attendance"
+    })
 
 
 @app.route("/api/background-sync", methods=["POST"])
@@ -461,184 +496,53 @@ def api_background_sync():
         return jsonify({"ok": False, "message": "Not logged in."}), 401
 
     req = request.get_json(silent=True) or {}
-    sync_mode = req.get("mode", "attendance")
+    sync_mode = (req.get("mode") or "full").strip().lower()
+    portal_source = session.get("portal_source") or "auto"
 
-    client = PortalClient(student_id, password, cookies=session.get("portal_cookies"))
+    client = PortalClient(student_id, password, cookies=_get_owned_cookies(student_id), portal_source=portal_source)
 
-    if sync_mode == "attendance":
-        # Fast Stage 1: Scrape only live attendance from portal in ~1.8 seconds
-        data, err = client.get_full_profile(fast_mode=True)
+    if sync_mode in ("full", "deep"):
+        data, err = client.get_full_profile(fast_mode=False)
         if not data:
             return jsonify({"ok": False, "message": err or "Portal offline"})
 
         session["portal_cookies"] = client.get_cookies()
+        session["cookies_owner"] = student_id.upper()
+        session["portal_source"] = client.active_source
+        data["student_id"] = str(data.get("student_id") or student_id).strip()
+        data = _ensure_dashboard_derived_fields(data)
 
-        # Preserve non-empty cached profile, results, and fees from Supabase or snapshot
-        db_user = get_user_record(student_id)
-        cached = (db_user.get("cached_profile") if db_user else None) or load_snapshot(student_id)
-        if cached:
-            if not data.get("results") and cached.get("results"):
-                data["results"] = cached.get("results", [])
-            if not data.get("sgpa_trend") and cached.get("sgpa_trend"):
-                data["sgpa_trend"] = cached.get("sgpa_trend", [])
-            if not data.get("fees") and cached.get("fees"):
-                data["fees"] = cached.get("fees", [])
-            if (not data.get("profile") or not data["profile"].get("details")) and cached.get("profile"):
-                data["profile"] = cached.get("profile", {})
-            if not data.get("student_email") and cached.get("student_email"):
-                data["student_email"] = cached.get("student_email")
-            if not data.get("calendar_records") and cached.get("calendar_records"):
-                data["calendar_records"] = cached.get("calendar_records", [])
-            if not data.get("latest_attendance_date") and cached.get("latest_attendance_date"):
-                data["latest_attendance_date"] = cached.get("latest_attendance_date")
-            if not data.get("latest_attendance_records") and cached.get("latest_attendance_records"):
-                data["latest_attendance_records"] = cached.get("latest_attendance_records", [])
-
-        today_str = datetime.now(IST).strftime("%d-%m-%Y")
-        today_pretty = datetime.now(IST).strftime("%a, %d %b %Y")
-        data["today_date"] = today_pretty
-        if not data.get("today_attendance"):
-            data["today_attendance"] = [
-                r for r in data.get("calendar_records", [])
-                if r.get("date") == today_str
-            ]
-
-        # Fallback to newest portal upload if missing
-        if not data.get("latest_attendance_date") or not data.get("latest_attendance_records"):
-            cal_recs = [r for r in data.get("calendar_records", []) if r.get("date")]
-            if cal_recs:
-                def _parse_d(r):
-                    try:
-                        return datetime.strptime(r.get("date", ""), "%d-%m-%Y")
-                    except Exception:
-                        return datetime.min
-                cal_recs.sort(key=_parse_d, reverse=True)
-                data["latest_attendance_date"] = cal_recs[0].get("date")
-                seen_k = set()
-                latest_recs = []
-                for r in cal_recs:
-                    if r.get("date") == data["latest_attendance_date"]:
-                        k = (r.get("subject"), r.get("status"))
-                        if k not in seen_k:
-                            seen_k.add(k)
-                            latest_recs.append(r)
-                data["latest_attendance_records"] = latest_recs
-
-        save_vault = session.get("save_vault", True)
+        save_vault = session.get("save_vault", False)
         new_absents = sync_user_to_supabase(student_id, password, data, is_login_event=False, save_vault=save_vault)
         save_snapshot(student_id, data)
+        return _sync_json_response(sync_mode, data, new_absents)
 
-        total_p = sum(s["present"] for s in data["subjects"])
-        total_t = sum(s["total"] for s in data["subjects"])
-        overall_pct = round((total_p / total_t * 100), 2) if total_t > 0 else 0.0
+    data, err = client.get_full_profile(fast_mode=True)
+    if not data:
+        return jsonify({"ok": False, "message": err or "Portal offline"})
 
-        return jsonify({
-            "ok": True,
-            "sync_mode": "attendance",
-            "last_synced": data.get("last_synced"),
-            "student_name": data.get("student_name"),
-            "today_date": today_pretty,
-            "overall_pct": overall_pct,
-            "overall_present": total_p,
-            "overall_classes": total_t,
-            "subjects": data.get("subjects", []),
-            "today_attendance": data.get("today_attendance", []),
-            "latest_attendance_date": data.get("latest_attendance_date"),
-            "latest_attendance_records": data.get("latest_attendance_records", []),
-            "calendar_records": data.get("calendar_records", []),
-            "new_absents": new_absents,
-            "has_results": bool(data.get("results")),
-            "results": data.get("results", []),
-            "sgpa_trend": data.get("sgpa_trend", []),
-            "fees": data.get("fees", []),
-            "profile": data.get("profile", {}),
-            "partial_was_upgraded": False
-        })
-    else:
-        # Stage 2: Ultra-Fast Deep Sync for Results, Marksheets, Fees, and Profile details (~1.5s)
-        # Prevents Vercel 10s Serverless timeout by NOT re-scraping attendance subjects!
-        deep_data, err = client.get_academic_and_profile()
-        if not deep_data:
-            return jsonify({"ok": False, "message": err or "Portal offline"})
+    session["portal_cookies"] = client.get_cookies()
+    session["cookies_owner"] = student_id.upper()
+    session["portal_source"] = client.active_source
 
-        session["portal_cookies"] = client.get_cookies()
+    db_user = get_user_record(student_id)
+    cached = (db_user.get("cached_profile") if db_user else None) or load_snapshot(student_id)
+    if cached and str(cached.get("student_id") or student_id).strip().upper() == student_id.upper():
+        for k in ("results", "sgpa_trend", "fees", "fee_summary", "notices", "dashboard_stats", "assignments", "timetable", "internal_marks", "portal_modules"):
+            if not data.get(k) and cached.get(k):
+                data[k] = cached[k]
+        if data.get("cgpa") is None and cached.get("cgpa") is not None:
+            data["cgpa"] = cached.get("cgpa")
+        if (not data.get("profile") or len(data["profile"].get("details", [])) <= 3) and cached.get("profile"):
+            data["profile"] = cached.get("profile", {})
+        if not data.get("student_email") and cached.get("student_email"):
+            data["student_email"] = cached.get("student_email")
 
-        # Merge deep_data into existing cached snapshot from Supabase or local cache
-        db_user = get_user_record(student_id)
-        cached = (db_user.get("cached_profile") if db_user else None) or load_snapshot(student_id) or {}
-
-        if deep_data.get("student_name") and deep_data["student_name"].lower() != "student":
-            cached["student_name"] = deep_data["student_name"]
-        if deep_data.get("student_email"):
-            cached["student_email"] = deep_data["student_email"]
-        if deep_data.get("profile"):
-            cached["profile"] = deep_data["profile"]
-        if deep_data.get("results"):
-            cached["results"] = deep_data["results"]
-        if deep_data.get("fees"):
-            cached["fees"] = deep_data["fees"]
-        cached["partial_load"] = False
-
-        today_str = datetime.now(IST).strftime("%d-%m-%Y")
-        today_pretty = datetime.now(IST).strftime("%a, %d %b %Y")
-        cached["today_date"] = today_pretty
-        if not cached.get("today_attendance"):
-            cached["today_attendance"] = [
-                r for r in cached.get("calendar_records", [])
-                if r.get("date") == today_str
-            ]
-
-        # Fallback to newest portal upload if missing
-        if not cached.get("latest_attendance_date") or not cached.get("latest_attendance_records"):
-            cal_recs = [r for r in cached.get("calendar_records", []) if r.get("date")]
-            if cal_recs:
-                def _parse_d(r):
-                    try:
-                        return datetime.strptime(r.get("date", ""), "%d-%m-%Y")
-                    except Exception:
-                        return datetime.min
-                cal_recs.sort(key=_parse_d, reverse=True)
-                cached["latest_attendance_date"] = cal_recs[0].get("date")
-                seen_k = set()
-                latest_recs = []
-                for r in cal_recs:
-                    if r.get("date") == cached["latest_attendance_date"]:
-                        k = (r.get("subject"), r.get("status"))
-                        if k not in seen_k:
-                            seen_k.add(k)
-                            latest_recs.append(r)
-                cached["latest_attendance_records"] = latest_recs
-
-        save_vault = session.get("save_vault", True)
-        new_absents = sync_user_to_supabase(student_id, password, cached, is_login_event=False, save_vault=save_vault)
-        save_snapshot(student_id, cached)
-
-        total_p = sum(s.get("present", 0) for s in cached.get("subjects", []))
-        total_t = sum(s.get("total", 0) for s in cached.get("subjects", []))
-        overall_pct = round((total_p / total_t * 100), 2) if total_t > 0 else 0.0
-
-        return jsonify({
-            "ok": True,
-            "sync_mode": "deep",
-            "last_synced": cached.get("last_synced"),
-            "student_name": cached.get("student_name"),
-            "today_date": today_pretty,
-            "overall_pct": overall_pct,
-            "overall_present": total_p,
-            "overall_classes": total_t,
-            "subjects": cached.get("subjects", []),
-            "today_attendance": cached.get("today_attendance", []),
-            "latest_attendance_date": cached.get("latest_attendance_date"),
-            "latest_attendance_records": cached.get("latest_attendance_records", []),
-            "calendar_records": cached.get("calendar_records", []),
-            "new_absents": new_absents,
-            "has_results": bool(cached.get("results")),
-            "results": cached.get("results", []),
-            "sgpa_trend": cached.get("sgpa_trend", []),
-            "fees": cached.get("fees", []),
-            "profile": cached.get("profile", {}),
-            "partial_was_upgraded": True
-        })
+    data = _ensure_dashboard_derived_fields(data)
+    save_vault = session.get("save_vault", False)
+    new_absents = sync_user_to_supabase(student_id, password, data, is_login_event=False, save_vault=save_vault)
+    save_snapshot(student_id, data)
+    return _sync_json_response("attendance", data, new_absents)
 
 
 @app.route("/api/toggle-vault", methods=["POST"])
@@ -673,10 +577,18 @@ def api_change_password():
     if not old_pw or not new_pw or new_pw != conf_pw:
         return jsonify({"ok": False, "message": "New passwords do not match or are empty."})
 
-    client = PortalClient(student_id, password, cookies=session.get("portal_cookies"))
+    client = PortalClient(
+        student_id,
+        password,
+        cookies=_get_owned_cookies(student_id),
+        portal_source=session.get("portal_source") or "auto"
+    )
     ok, msg = client.change_password(old_pw, new_pw, conf_pw)
     if ok:
         set_session_password(new_pw)
+        db_user = get_user_record(student_id)
+        if db_user and db_user.get("encrypted_password"):
+            set_vault_password(student_id, plain_password=new_pw, enable=True)
     return jsonify({"ok": ok, "message": msg})
 
 
@@ -886,22 +798,25 @@ def admin_view_student(student_id):
                 sync_user_to_supabase(student_id, plain_pw, data, is_login_event=False)
                 save_snapshot(student_id, data)
 
-    if not data or not data.get("subjects"):
+    if not data or (not data.get("subjects") and not data.get("profile") and not data.get("portal_modules")):
         ctx = get_admin_dashboard_context()
         return render_template(
             "admin.html",
-            error=f"No synced attendance records found for student {student_id}.",
+            error=f"No synced records found for student {student_id}.",
             **ctx
         )
 
-    total_present = sum(s.get("present", 0) for s in data["subjects"])
-    total_classes = sum(s.get("total", 0) for s in data["subjects"])
+    data = _ensure_dashboard_derived_fields(data)
+    subjects = data.get("subjects") or []
+    total_present = sum(s.get("present", 0) for s in subjects)
+    total_classes = sum(s.get("total", 0) for s in subjects)
     overall_pct = (total_present / total_classes * 100) if total_classes > 0 else 0
 
     danger_subjects = [
-        s for s in data["subjects"]
+        s for s in subjects
         if s.get("danger_level") in ("critical", "warning")
     ]
+    at_risk_count = sum(1 for s in subjects if not s.get("is_exempt") and s.get("total", 0) > 0 and s.get("pct", 0) < 75)
 
     user_feedback = get_user_feedback(student_id)
     admin_announcements = get_user_announcements(student_id)
@@ -913,10 +828,13 @@ def admin_view_student(student_id):
         new_absents=[],
         vault_enabled=vault_enabled,
         needs_background_sync=False,
+        force_full_sync=False,
         danger_subjects=danger_subjects,
+        at_risk_count=at_risk_count,
         overall_present=total_present,
         overall_classes=total_classes,
         overall_pct=round(overall_pct, 2),
+        cgpa=data.get("cgpa"),
         user_feedback=user_feedback,
         admin_announcements=admin_announcements,
         is_admin_view=True,
@@ -1298,8 +1216,7 @@ def api_admin_user_action():
 
 @app.route("/logout")
 def logout():
-    for key in ["student_id", "password", "enc_password", "portal_cookies", "just_logged_in", "save_vault"]:
-        session.pop(key, None)
+    _clear_student_session()
     return redirect(url_for("login"))
 
 
@@ -1369,15 +1286,15 @@ def api_app_version():
     resp = jsonify({
         "latest_version": APP_VERSION,
         "version_code": APP_VERSION_CODE,
-        "release_date": "01 Nov 2026",
+        "release_date": "24 Dec 2026",
         "download_url": "/download/Krono.apk",
         "external_download_url": "https://github.com/Harman-777/attendance/raw/main/static/apk/Krono.apk",
         "changelog": [
-            "Google Play Protect Clean: Zero elevated install permissions for 100% clean device scanning",
-            "Studio UI Overhaul: Cosmic Slate Dark Mode + Alabaster Mist Light Mode",
-            "Floating Mobile Island Dock navigation bar with frosted glass blur",
-            "Streamlined 1-Click native APK updater with real-time progress tracking",
-            "Enhanced tabular marks & attendance prediction calculators"
+            "Dual-Portal Support: Sign in via AGC LMS (agclms.in), AGC UMS (umsagc.in), or Auto-Detect",
+            "Fresh Full-Record Sync: Fetches attendance, results, CGPA, profile, fees & notices on every login",
+            "Refined Academic Editorial UI: Split-screen login, Fraunces/Inter typography, crisp light & dark themes",
+            "Security Hardening: Encrypted-only session passwords and verified offline vault access",
+            "Live DOM Sync Fixes: Dynamic updates for fees, subjects, vacation planner, and dispute buttons"
         ]
     })
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
