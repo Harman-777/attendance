@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
                 return pInfo.versionName;
             }
         } catch (Exception ignored) {}
-        return "3.5";
+        return "3.6";
     }
 
     private int getInstalledVersionCode() {
@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception ignored) {}
-        return 17;
+        return 18;
     }
 
     private BroadcastReceiver downloadCompleteReceiver = new BroadcastReceiver() {
@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
                 public void run() {
                     try {
                         SharedPreferences prefs = activity.getSharedPreferences("ultra_prefs", Context.MODE_PRIVATE);
-                        String notifiedKey = "notified_" + title;
+                        String notifiedKey = "notified_ver_" + title;
                         if (prefs.getBoolean(notifiedKey, false)) {
                             return;
                         }
@@ -294,7 +294,32 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void openDownloadsFolder() {
+        public void clearUpdateNotificationInternal() {
+        try {
+            NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notificationManager != null) {
+                notificationManager.cancel(1001);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public void startDownload(final String url) {
+        final boolean isApk = url == null || url.contains("/download/") || url.toLowerCase().endsWith(".apk");
+        final String targetUrl = isApk ? GITHUB_DIRECT_APK_URL : url;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isApk) {
+                    Toast.makeText(MainActivity.this, "Opening browser to download Krono update...", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(MainActivity.this, "Opening download in browser...", Toast.LENGTH_SHORT).show();
+                }
+                openInSystemBrowser(targetUrl);
+            }
+        });
+    }
+
+    public void openDownloadsFolder() {
             activity.runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -314,7 +339,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void clearUpdateNotification() {
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    clearUpdateNotificationInternal();
+                }
+            });
+        }
 
+        @JavascriptInterface
         public void reloadPortal() {
             activity.runOnUiThread(new Runnable() {
 
@@ -441,6 +475,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    public void clearUpdateNotificationInternal() {
+        try {
+            NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notificationManager != null) {
+                notificationManager.cancel(1001);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public void startDownload(final String url) {
+        final boolean isApk = url == null || url.contains("/download/") || url.toLowerCase().endsWith(".apk");
+        final String targetUrl = isApk ? GITHUB_DIRECT_APK_URL : url;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isApk) {
+                    Toast.makeText(MainActivity.this, "Opening browser to download Krono update...", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(MainActivity.this, "Opening download in browser...", Toast.LENGTH_SHORT).show();
+                }
+                openInSystemBrowser(targetUrl);
+            }
+        });
+    }
+
     public void openDownloadsFolder() {
         try {
             Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
@@ -561,6 +620,24 @@ public class MainActivity extends Activity {
         }
         // Bridge native Android Print & Share capabilities
         webView.addJavascriptInterface(new WebAppInterface(this), "AndroidApp");
+        // Clear stale update notifications and cache immediately after app version upgrade
+        try {
+            SharedPreferences prefs = getSharedPreferences("ultra_prefs", Context.MODE_PRIVATE);
+            int lastCode = prefs.getInt("last_installed_version_code", 0);
+            int currentCode = getInstalledVersionCode();
+            if (currentCode > lastCode) {
+                clearUpdateNotificationInternal();
+                SharedPreferences.Editor editor = prefs.edit();
+                for (String key : prefs.getAll().keySet()) {
+                    if (key != null && (key.startsWith("notified_") || key.startsWith("notified_ver_"))) {
+                        editor.remove(key);
+                    }
+                }
+                editor.putInt("last_installed_version_code", currentCode);
+                editor.apply();
+                webView.clearCache(true);
+            }
+        } catch (Exception ignored) {}
         // Custom WebViewClient with native intent interception
         webView.setWebViewClient(new WebViewClient() {
 

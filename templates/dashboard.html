@@ -28,9 +28,15 @@
     <!-- Non-blocking Live Sync Toast -->
     <div id="bg-sync-toast" class="sync-toast" role="status" aria-live="polite"></div>
 
+    <!-- Mobile Navigation Drawer Backdrop -->
+    <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" aria-hidden="true"></div>
+
     <!-- Mobile Top Bar -->
     <header class="mobile-top-bar">
         <div class="mobile-brand">
+            <button type="button" id="btn-mobile-drawer" class="mobile-icon-btn mobile-menu-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar-nav">
+                <svg class="krono-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
             <svg class="krono-brand-mark" width="28" height="28" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                 <rect width="100" height="100" rx="22" fill="#1E2433" stroke="rgba(255,255,255,0.14)" stroke-width="3"/>
                 <rect x="22" y="22" width="12" height="56" rx="6" fill="#F8F7F4" />
@@ -47,23 +53,13 @@
                 <svg class="theme-sun-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
                 <svg class="theme-moon-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             </button>
-            <button type="button" class="mobile-icon-btn" onclick="openUltraAppModal()" title="Mobile app" aria-label="Mobile app">
+            <button type="button" class="mobile-icon-btn" onclick="openUltraAppModal()" title="Mobile app & share" aria-label="Mobile app & share">
                 <svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
             </button>
-            <button type="button" class="mobile-icon-btn trigger-export-pdf" title="Export PDF" aria-label="Export PDF">
-                <svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            </button>
-            <a href="{% if is_admin_view %}/admin{% else %}/logout{% endif %}" class="mobile-icon-btn mobile-logout" title="{% if is_admin_view %}Return to Admin{% else %}Sign out{% endif %}" aria-label="Sign out">
-                {% if is_admin_view %}
-                <svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-                {% else %}
-                <svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                {% endif %}
-            </a>
         </div>
     </header>
 
-    <!-- Desktop Sidebar / Mobile Bottom Island Dock -->
+    <!-- Desktop Sidebar / Mobile Slide-Out Drawer -->
     <aside id="sidebar-nav">
         <div class="brand-box">
             <div class="brand-box-left">
@@ -78,46 +74,49 @@
                     <span class="brand-version-sub">v{{ app_version }}</span>
                 </div>
             </div>
-            <button type="button" class="sidebar-theme-btn krono-theme-toggle" onclick="toggleKronoTheme()" aria-label="Toggle theme" title="Switch light or dark theme">
-                <svg class="theme-sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-                <svg class="theme-moon-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-            </button>
+            <div class="brand-box-right">
+                <button type="button" class="sidebar-theme-btn krono-theme-toggle" onclick="toggleKronoTheme()" aria-label="Toggle theme" title="Switch light or dark theme">
+                    <svg class="theme-sun-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                    <svg class="theme-moon-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                </button>
+                <button type="button" id="btn-close-mobile-drawer" class="sidebar-drawer-close" aria-label="Close navigation menu">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
         </div>
 
         <nav class="nav-container" aria-label="Workspace sections">
             <button type="button" class="nav-btn active" data-target="tab-attendance">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
-                <span class="nav-label nav-label-desktop">Attendance</span>
-                <span class="nav-label nav-label-mobile">Home</span>
+                <span class="nav-label">Attendance &amp; Simulator</span>
             </button>
             <button type="button" class="nav-btn" data-target="tab-academics">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
-                <span class="nav-label">Modules</span>
+                <span class="nav-label">Portal Modules</span>
             </button>
             <button type="button" class="nav-btn" data-target="tab-vacation">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.95 16A6 6 0 0 0 8.05 16"/><path d="M2 16h20"/><path d="M4 20h16"/></svg></span>
-                <span class="nav-label nav-label-desktop">Leave planner</span>
-                <span class="nav-label nav-label-mobile">Leave</span>
+                <span class="nav-label">Vacation Planner</span>
             </button>
             <button type="button" class="nav-btn" data-target="tab-calendar">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg></span>
-                <span class="nav-label">Calendar</span>
+                <span class="nav-label">Calendar History</span>
             </button>
             <button type="button" class="nav-btn" data-target="tab-results">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>
-                <span class="nav-label">Results</span>
+                <span class="nav-label">Results &amp; Analytics</span>
             </button>
             <button type="button" class="nav-btn" data-target="tab-alerts">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
-                <span class="nav-label">Alerts</span>
+                <span class="nav-label">Alerts &amp; Dispute</span>
             </button>
             <button type="button" class="nav-btn" data-target="tab-fees">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
-                <span class="nav-label">Fees</span>
+                <span class="nav-label">Fee Ledger</span>
             </button>
             <button type="button" class="nav-btn" data-target="tab-profile">
                 <span class="nav-icon"><svg class="krono-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
-                <span class="nav-label">Profile</span>
+                <span class="nav-label">Profile &amp; Security</span>
             </button>
         </nav>
 
@@ -980,6 +979,30 @@
             </div>
         </section>
     </main>
+
+    <!-- Clean Edge-to-Edge Mobile Bottom Bar (<= 900px) -->
+    <nav id="mobile-bottom-bar" class="mobile-bottom-bar" aria-label="Quick navigation">
+        <button type="button" class="mobile-bottom-btn active" data-target="tab-attendance">
+            <svg class="krono-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Attendance</span>
+        </button>
+        <button type="button" class="mobile-bottom-btn" data-target="tab-academics">
+            <svg class="krono-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>Modules</span>
+        </button>
+        <button type="button" class="mobile-bottom-btn" data-target="tab-calendar">
+            <svg class="krono-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+            <span>Calendar</span>
+        </button>
+        <button type="button" class="mobile-bottom-btn" data-target="tab-results">
+            <svg class="krono-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+            <span>Results</span>
+        </button>
+        <button type="button" id="mobile-bottom-menu-btn" class="mobile-bottom-btn" data-drawer-trigger="true" aria-label="Open full navigation menu" aria-controls="sidebar-nav">
+            <svg class="krono-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            <span>Menu</span>
+        </button>
+    </nav>
 
     <!-- Initial Portal Payload -->
     <script id="portal-data-json" type="application/json">

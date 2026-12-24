@@ -391,11 +391,11 @@ window.compareSemVer = compareSemVer;
 
 window.openKronoUpdateModal = function () {
     const data = window.__kronoLatestData || {
-        latest_version: "3.5",
-        version_code: 17,
+        latest_version: "3.6",
+        version_code: 18,
         changelog: [
-            "Mobile App Optimization: Crisp touch targets, responsive bottom dock, safe-area support, and zero horizontal overflow",
-            "Reliable APK Updates: Direct system-browser handoff with Play Protect clean architecture"
+            "Professional Mobile Navigation: Full slide-out sidebar drawer with complete section names plus a clean 5-tab bottom bar",
+            "Auto-Dismiss Update Notifications: Update banners and Android notifications clear automatically once updated"
         ]
     };
     let installedVer = "3.3";
@@ -500,6 +500,25 @@ function checkApkUpdate() {
                     verBadge.textContent = "v" + installedVer + " → v" + data.latest_version;
                     verBadge.style.color = "var(--status-warn-text)";
                 }
+            }
+
+            if (!isUpdateAvailable) {
+                if (window.AndroidApp && typeof window.AndroidApp.clearUpdateNotification === "function") {
+                    try { window.AndroidApp.clearUpdateNotification(); } catch (e) {}
+                }
+                ["apk-update-banner", "krono-update-modal", "krono-download-progress-modal"].forEach(function (id) {
+                    const el = document.getElementById(id);
+                    if (el) el.remove();
+                });
+                document.querySelectorAll(".app-badge").forEach(function (badge) {
+                    badge.textContent = "v" + data.latest_version;
+                    badge.style.background = "";
+                    badge.style.color = "";
+                    badge.style.borderColor = "";
+                    badge.style.cursor = "";
+                    badge.onclick = null;
+                });
+                return;
             }
 
             if (isUpdateAvailable) {

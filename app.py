@@ -57,8 +57,8 @@ static_dir = next((d for d in possible_static_dirs if os.path.isdir(d)), os.path
 
 app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
 
-APP_VERSION = "3.5"
-APP_VERSION_CODE = 17
+APP_VERSION = "3.6"
+APP_VERSION_CODE = 18
 
 # 1. Deterministic Serverless Secret Key (Prevents cold-start invalidation on Vercel without predictable fallbacks)
 secret_key = os.environ.get("SECRET_KEY", "").strip()
@@ -1266,7 +1266,7 @@ def download_apk():
     # Fallback: stream directly from GitHub repository with guaranteed package-archive MIME type
     try:
         remote_url = f"https://raw.githubusercontent.com/Harman-777/attendance/main/static/apk/{dl_name}"
-        remote_req = urllib.request.Request(remote_url, headers={"User-Agent": "Mozilla/5.0 KronoApp/3.5"})
+        remote_req = urllib.request.Request(remote_url, headers={"User-Agent": "Mozilla/5.0 KronoApp/3.6"})
         with urllib.request.urlopen(remote_req, timeout=20) as remote_resp:
             apk_data = remote_resp.read()
             resp = make_response(apk_data)
@@ -1290,11 +1290,11 @@ def api_app_version():
         "download_url": "/download/Krono.apk",
         "external_download_url": "https://github.com/Harman-777/attendance/raw/main/static/apk/Krono.apk",
         "changelog": [
-            "Mobile App Optimization: Crisp touch targets, responsive bottom dock, safe-area support, and zero horizontal overflow",
-            "Reliable APK Updates: Direct system-browser handoff with Play Protect clean architecture",
-            "Dual-Portal Support: Live full-record sync across AGC UMS (umsagc.in) and AGC LMS (agclms.in)",
-            "Accurate Attendance & Fees: Exact UMS subject ratios, strict Today's Attendance, and itemized fee receipts",
-            "Refined Academic Editorial UI: Light & dark themes across workspace, login, and update center"
+            "Professional Mobile Navigation: Full slide-out sidebar drawer with complete section names plus a clean 5-tab bottom bar",
+            "Auto-Dismiss Update Notifications: Update banners and Android notifications clear automatically once updated",
+            "Reliable APK Updates: Verified Play Protect clean build with direct browser handoff",
+            "Dual-Portal Live Sync: Full-record extraction across AGC UMS (umsagc.in) and AGC LMS (agclms.in)",
+            "Refined Academic Editorial UI: Balanced light & dark themes across desktop and mobile"
         ]
     })
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
