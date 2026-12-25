@@ -401,11 +401,29 @@ document.addEventListener("DOMContentLoaded", function () {
     var targetSlider = document.getElementById("target-slider");
     var targetLabel = document.getElementById("target-label");
     var medicalToggle = document.getElementById("medical-toggle");
+    var sliderZone = document.getElementById("threshold-slider-zone");
+
+    function syncThresholdVisuals() {
+        if (targetSlider) {
+            var minVal = parseFloat(targetSlider.min) || 60;
+            var maxVal = parseFloat(targetSlider.max) || 90;
+            var curVal = parseFloat(targetSlider.value) || 75;
+            var pct = Math.max(0, Math.min(100, ((curVal - minVal) / (maxVal - minVal)) * 100));
+            targetSlider.style.setProperty("--slider-pct", pct + "%");
+        }
+        if (targetLabel) {
+            targetLabel.textContent = getEffectiveTarget() + "%";
+            targetLabel.classList.toggle("is-medical", medicalMode);
+        }
+        if (sliderZone) {
+            sliderZone.classList.toggle("is-medical-active", medicalMode);
+        }
+    }
 
     if (targetSlider) {
         targetSlider.addEventListener("input", function () {
             targetThreshold = parseInt(targetSlider.value, 10);
-            if (targetLabel) targetLabel.textContent = getEffectiveTarget() + "%";
+            syncThresholdVisuals();
             refreshAllCards();
             renderVacationTable();
         });
@@ -413,12 +431,13 @@ document.addEventListener("DOMContentLoaded", function () {
     if (medicalToggle) {
         medicalToggle.addEventListener("change", function () {
             medicalMode = medicalToggle.checked;
-            if (targetLabel) targetLabel.textContent = getEffectiveTarget() + "%";
+            syncThresholdVisuals();
             refreshAllCards();
             renderVacationTable();
         });
     }
 
+    syncThresholdVisuals();
     refreshAllCards();
 
     // 4. Leave Planner
@@ -744,13 +763,33 @@ document.addEventListener("DOMContentLoaded", function () {
         return bestStr;
     }
 
+    var dateSummary = document.getElementById("selected-date-summary");
+    var weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    var monthShortNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    function formatHumanDate(dateStr) {
+        var dt = parseDmy(dateStr);
+        if (!dt) return dateStr || "Select a date";
+        return weekdayNames[dt.getDay()] + ", " + dt.getDate() + " " + monthShortNames[dt.getMonth()] + " " + dt.getFullYear();
+    }
+
     function showDayDetails(dateStr) {
         selectedDateStr = dateStr;
         var filterVal = subjFilter ? subjFilter.value : "ALL";
         var matches = allRecords.filter(function (r) {
             return r.date === dateStr && subjectMatchesFilter(r.subject, filterVal);
         });
-        if (dateTitle) dateTitle.textContent = dateStr;
+        if (dateTitle) dateTitle.textContent = formatHumanDate(dateStr);
+        if (dateSummary) {
+            if (matches.length === 0) {
+                dateSummary.textContent = "No lectures recorded on this day.";
+            } else {
+                var pCount = matches.filter(function (m) { return m.status === "PRESENT"; }).length;
+                var aCount = matches.length - pCount;
+                var lecWord = matches.length === 1 ? "lecture" : "lectures";
+                dateSummary.textContent = matches.length + " " + lecWord + " · " + pCount + " Present · " + aCount + " Absent";
+            }
+        }
         if (!dateList) return;
         if (matches.length === 0) {
             dateList.innerHTML = '<div class="muted-note">No records logged for this date.</div>';
@@ -772,6 +811,8 @@ document.addEventListener("DOMContentLoaded", function () {
         var firstDay = new Date(currentYear, currentMonth, 1).getDay();
         var daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
         var filterVal = subjFilter ? subjFilter.value : "ALL";
+        var todayObj = new Date();
+        var todayStr = pad2(todayObj.getDate()) + "-" + pad2(todayObj.getMonth() + 1) + "-" + todayObj.getFullYear();
 
         for (var i = 0; i < firstDay; i++) {
             var empty = document.createElement("div");
@@ -783,17 +824,24 @@ document.addEventListener("DOMContentLoaded", function () {
             var dayRecords = allRecords.filter(function (r) {
                 return r.date === dateStr && subjectMatchesFilter(r.subject, filterVal);
             });
-            var cell = document.createElement("div");
+            var cell = document.createElement("button");
+            cell.type = "button";
             cell.className = "cal-cell";
             if (dayRecords.length > 0) {
                 var presCount = dayRecords.filter(function (r) { return r.status === "PRESENT"; }).length;
                 var absCount = dayRecords.length - presCount;
+                cell.classList.add("has-records");
                 cell.classList.add(presCount > 0 && absCount === 0 ? "day-present" : (absCount > 0 && presCount === 0 ? "day-absent" : "day-mixed"));
-                cell.innerHTML = "<span>" + d + '</span><span class="cal-dot-count">' + dayRecords.length + "</span>";
+                cell.innerHTML = '<span class="cal-day-num tabular-nums">' + d + '</span>' +
+                    '<span class="cal-day-meta"><span class="cal-cell-dot" aria-hidden="true"></span><span class="cal-dot-count tabular-nums">' + dayRecords.length + '</span></span>';
             } else {
-                cell.textContent = String(d);
+                cell.classList.add("is-unmarked");
+                cell.innerHTML = '<span class="cal-day-num tabular-nums">' + d + '</span>' +
+                    '<span class="cal-day-meta cal-day-meta-empty" aria-hidden="true"></span>';
             }
+            if (dateStr === todayStr) cell.classList.add("is-today");
             if (selectedDateStr === dateStr) cell.classList.add("selected");
+            cell.setAttribute("aria-label", formatHumanDate(dateStr) + (dayRecords.length > 0 ? ", " + dayRecords.length + " lectures" : ", no lectures"));
             (function (ds, el) {
                 el.addEventListener("click", function () {
                     document.querySelectorAll(".cal-cell").forEach(function (c) { c.classList.remove("selected"); });
@@ -820,9 +868,12 @@ document.addEventListener("DOMContentLoaded", function () {
         if (calTodayBtn) {
             calTodayBtn.addEventListener("click", function () {
                 var td = new Date();
+                var tdStr = pad2(td.getDate()) + "-" + pad2(td.getMonth() + 1) + "-" + td.getFullYear();
                 currentMonth = td.getMonth();
                 currentYear = td.getFullYear();
+                selectedDateStr = tdStr;
                 renderCalendar();
+                showDayDetails(tdStr);
             });
         }
         if (subjFilter) {
@@ -843,6 +894,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 currentYear = ldt.getFullYear();
             }
         }
+        if (latestStr) selectedDateStr = latestStr;
         renderCalendar();
         if (latestStr) showDayDetails(latestStr);
     }

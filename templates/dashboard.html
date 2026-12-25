@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/app_hub.css?v={{ app_version }}">
-    <link rel="stylesheet" href="/static/style.css?v={{ app_version }}">
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
     <title>Krono — Student Workspace</title>
     <script>
         (function() {
@@ -251,15 +251,30 @@
 
             <!-- Target Threshold Controls -->
             <div class="editorial-card intel-bar">
-                <div class="slider-group">
-                    <label for="target-slider" class="control-label">Target threshold</label>
-                    <input type="range" id="target-slider" min="60" max="90" step="5" value="75">
-                    <span class="target-badge tabular-nums" id="target-label">75%</span>
+                <div class="threshold-slider-zone" id="threshold-slider-zone">
+                    <div class="threshold-head">
+                        <label for="target-slider" class="control-label">Target threshold</label>
+                        <span class="target-badge tabular-nums" id="target-label">75%</span>
+                    </div>
+                    <input type="range" id="target-slider" class="threshold-range" min="60" max="90" step="5" value="75" aria-label="Target attendance threshold">
+                    <div class="threshold-scale tabular-nums" aria-hidden="true">
+                        <span>60%</span>
+                        <span>75%</span>
+                        <span>90%</span>
+                    </div>
                 </div>
-                <label class="toggle-label">
-                    <input type="checkbox" id="medical-toggle">
-                    <span>Medical condonation mode (65%)</span>
-                </label>
+                <div class="threshold-toggle-zone">
+                    <label class="switch-row" for="medical-toggle">
+                        <span class="switch-text">
+                            <span class="switch-title">Medical condonation</span>
+                            <span class="switch-sub">Lowers safe target to 65%</span>
+                        </span>
+                        <span class="toggle-switch">
+                            <input type="checkbox" id="medical-toggle" class="toggle-switch-input">
+                            <span class="toggle-switch-track" aria-hidden="true"></span>
+                        </span>
+                    </label>
+                </div>
             </div>
 
             <!-- Subject Attendance Grid -->
@@ -554,14 +569,18 @@
             <div class="cal-layout">
                 <div class="editorial-card cal-card">
                     <div class="cal-controls">
-                        <button type="button" class="cal-nav-btn" id="cal-prev">Previous</button>
-                        <h2 id="cal-month-label" class="section-heading">Calendar</h2>
-                        <div class="cal-nav-group">
-                            <button type="button" class="cal-nav-btn" id="cal-today">Today</button>
-                            <button type="button" class="cal-nav-btn" id="cal-next">Next</button>
+                        <h2 id="cal-month-label" class="section-heading cal-month-heading">Calendar</h2>
+                        <div class="cal-nav-group" role="group" aria-label="Month navigation">
+                            <button type="button" class="cal-nav-btn cal-nav-icon" id="cal-prev" aria-label="Previous month">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                            </button>
+                            <button type="button" class="cal-nav-btn cal-nav-today" id="cal-today">Today</button>
+                            <button type="button" class="cal-nav-btn cal-nav-icon" id="cal-next" aria-label="Next month">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                            </button>
                         </div>
                     </div>
-                    <div class="cal-grid">
+                    <div class="cal-grid cal-weekdays">
                         <div class="cal-day-header">Sun</div>
                         <div class="cal-day-header">Mon</div>
                         <div class="cal-day-header">Tue</div>
@@ -580,7 +599,7 @@
 
                 <div class="editorial-card cal-card">
                     <h2 class="section-heading" id="selected-date-title">Select a date</h2>
-                    <p class="muted-note" style="margin: 4px 0 16px;">Click a day on the calendar to review its lectures.</p>
+                    <p class="muted-note" id="selected-date-summary" style="margin: 4px 0 16px;">Select any highlighted day to inspect lectures.</p>
                     <div id="selected-date-list" class="date-records-list"></div>
                 </div>
             </div>
@@ -1034,7 +1053,7 @@
             "portal_modules": data.portal_modules | default([])
         } | tojson }}
     </script>
-    <script src="/static/app.js?v={{ app_version }}"></script>
+    <script src="/static/app.js?v={{ asset_version }}"></script>
 
     <!-- Krono Mobile App Hub Modal -->
     <div id="ultra-app-modal" class="app-modal-overlay">
