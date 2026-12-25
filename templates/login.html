@@ -10,15 +10,18 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app_hub.css?v={{ app_version }}">
-    <link rel="stylesheet" href="/static/style.css?v={{ app_version }}">
+    <link rel="stylesheet" href="/static/app_hub.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
     <title>Krono — Student Sign In</title>
     <script>
         (function() {
-            var savedTheme = localStorage.getItem("krono_theme") || "light";
+            var colors = { light: "#F8F7F4", dark: "#0C0E13", bronze: "#0D0D0F", oxford: "#F6F7F4", slate: "#F2F4F7", pine: "#0B1210" };
+            var savedTheme = "light";
+            try { savedTheme = localStorage.getItem("krono_theme") || "light"; } catch (e) {}
+            if (!colors[savedTheme]) savedTheme = "light";
             document.documentElement.setAttribute("data-theme", savedTheme);
             var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute("content", savedTheme === "dark" ? "#0C0E13" : "#F8F7F4");
+            if (meta) meta.setAttribute("content", colors[savedTheme]);
         })();
     </script>
 </head>
@@ -31,11 +34,11 @@
             <div class="editorial-grid-texture" aria-hidden="true"></div>
             <div class="editorial-brand-top">
                 <div class="editorial-mark-row">
-                    <svg class="krono-brand-mark" width="34" height="34" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <svg class="krono-brand-mark krono-mark-animated" width="34" height="34" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                         <rect width="100" height="100" rx="22" fill="#1E2433" stroke="rgba(255,255,255,0.14)" stroke-width="3"/>
-                        <rect x="22" y="22" width="12" height="56" rx="6" fill="#F8F7F4" />
-                        <path d="M 41 53 L 66 28 C 68.5 25.5 72.5 25.5 75 28 C 77.5 30.5 77.5 34.5 75 37 L 53 59 C 51 61 47 61 45 59 Z" fill="#60A5FA" />
-                        <path d="M 45 44 L 75 74 C 77.5 76.5 77.5 80.5 75 83 C 72.5 85.5 68.5 85.5 66 83 L 41 58 C 39 56 39 52 41 50 Z" fill="#B91C2E" />
+                        <rect class="krono-mark-stem" x="22" y="22" width="12" height="56" rx="6" fill="#F8F7F4" />
+                        <path class="krono-mark-upper" d="M 41 53 L 66 28 C 68.5 25.5 72.5 25.5 75 28 C 77.5 30.5 77.5 34.5 75 37 L 53 59 C 51 61 47 61 45 59 Z" fill="#60A5FA" />
+                        <path class="krono-mark-lower" d="M 45 44 L 75 74 C 77.5 76.5 77.5 80.5 75 83 C 72.5 85.5 68.5 85.5 66 83 L 41 58 C 39 56 39 52 41 50 Z" fill="#B91C2E" />
                     </svg>
                     <span class="editorial-brand-wordmark">Krono</span>
                 </div>
@@ -72,19 +75,19 @@
         <main class="editorial-login-main">
             <div class="editorial-login-topbar">
                 <span class="editorial-version-note">Student Access</span>
-                <button type="button" class="krono-theme-toggle" onclick="toggleKronoTheme()" aria-label="Toggle theme" title="Switch light or dark theme">
-                    <svg class="theme-sun-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-                    <svg class="theme-moon-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                <button type="button" class="krono-theme-toggle" onclick="openKronoThemePicker(this)" aria-label="Choose theme" title="Choose appearance theme">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
                 </button>
             </div>
 
             <div class="editorial-login-card-wrap">
                 <div class="editorial-login-card">
-                    <h1 class="editorial-login-title">Student sign in</h1>
-                    <p class="editorial-login-sub">Enter your university roll number and portal password to load your complete record.</p>
+                    <div id="login-form-content">
+                    <h1 class="editorial-login-title login-stagger login-stagger-1">Student sign in</h1>
+                    <p class="editorial-login-sub login-stagger login-stagger-1">Enter your university roll number and portal password to load your complete record.</p>
 
                     {% if error %}
-                    <div class="editorial-error-box" role="alert">
+                    <div class="editorial-error-box login-stagger login-stagger-2" role="alert">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                         <span>{{ error }}</span>
                     </div>
@@ -92,26 +95,27 @@
 
                     <form method="POST" id="krono-login-form" autocomplete="on">
                         {% set active_portal = selected_portal or 'auto' %}
-                        <div class="login-field-group">
+                        <div class="login-field-group login-stagger login-stagger-2">
                             <span class="login-label">Portal source</span>
-                            <div class="portal-segment" role="radiogroup" aria-label="Select college portal">
+                            <div class="portal-segment" id="portal-segment-control" data-active-index="{% if active_portal == 'agclms' %}1{% elif active_portal == 'umsagc' %}2{% else %}0{% endif %}" role="radiogroup" aria-label="Select college portal">
+                                <span class="portal-segment-thumb" aria-hidden="true"></span>
                                 <label class="portal-segment-opt">
-                                    <input type="radio" name="portal_source" value="auto" {% if active_portal == 'auto' %}checked{% endif %}>
+                                    <input type="radio" name="portal_source" value="auto" data-seg-idx="0" {% if active_portal == 'auto' %}checked{% endif %}>
                                     <span>Auto-detect</span>
                                 </label>
                                 <label class="portal-segment-opt">
-                                    <input type="radio" name="portal_source" value="agclms" {% if active_portal == 'agclms' %}checked{% endif %}>
+                                    <input type="radio" name="portal_source" value="agclms" data-seg-idx="1" {% if active_portal == 'agclms' %}checked{% endif %}>
                                     <span>AGC LMS</span>
                                 </label>
                                 <label class="portal-segment-opt">
-                                    <input type="radio" name="portal_source" value="umsagc" {% if active_portal == 'umsagc' %}checked{% endif %}>
+                                    <input type="radio" name="portal_source" value="umsagc" data-seg-idx="2" {% if active_portal == 'umsagc' %}checked{% endif %}>
                                     <span>AGC UMS</span>
                                 </label>
                             </div>
                             <p class="login-hint" id="portal-source-hint">Authenticates across AGC UMS &amp; AGC LMS with your ID and password, merging all available records automatically.</p>
                         </div>
 
-                        <div class="login-field-group">
+                        <div class="login-field-group login-stagger login-stagger-3">
                             <label class="login-label" for="student_id">Student ID / University Roll No</label>
                             <input
                                 type="text"
@@ -162,9 +166,40 @@
                         <span>Mobile app &amp; share pass</span>
                     </button>
 
-                    <p class="editorial-login-note">
+                    <p class="editorial-login-note login-stagger login-stagger-6">
                         Every login authenticates directly with your college portal and fetches attendance, profile, marksheets, and fees fresh.
                     </p>
+                    </div>
+
+                    <!-- Inline Live Sync Progress Panel (shown during actual authentication fetch) -->
+                    <div id="login-sync-panel" class="login-sync-panel" aria-live="polite">
+                        <div class="login-sync-emblem" aria-hidden="true">
+                            <span class="sync-ring"></span>
+                            <span class="sync-ring sync-ring-outer"></span>
+                            <svg width="38" height="38" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect width="100" height="100" rx="22" fill="#1E2433" stroke="rgba(255,255,255,0.14)" stroke-width="3"/>
+                                <rect x="22" y="22" width="12" height="56" rx="6" fill="#F8F7F4" />
+                                <path d="M 41 53 L 66 28 C 68.5 25.5 72.5 25.5 75 28 C 77.5 30.5 77.5 34.5 75 37 L 53 59 C 51 61 47 61 45 59 Z" fill="#60A5FA" />
+                                <path d="M 45 44 L 75 74 C 77.5 76.5 77.5 80.5 75 83 C 72.5 85.5 68.5 85.5 66 83 L 41 58 C 39 56 39 52 41 50 Z" fill="#B91C2E" />
+                            </svg>
+                        </div>
+                        <h2 class="login-sync-title">Syncing your workspace</h2>
+                        <p class="login-sync-sub">Fetching live records directly from your university portal.</p>
+                        <ul class="login-sync-steps">
+                            <li class="sync-step-item is-active" id="sync-step-1">
+                                <span class="sync-step-dot" aria-hidden="true"></span>
+                                <span>Verifying university credentials</span>
+                            </li>
+                            <li class="sync-step-item" id="sync-step-2">
+                                <span class="sync-step-dot" aria-hidden="true"></span>
+                                <span>Syncing attendance &amp; daily register</span>
+                            </li>
+                            <li class="sync-step-item" id="sync-step-3">
+                                <span class="sync-step-dot" aria-hidden="true"></span>
+                                <span>Loading results, fees &amp; portal modules</span>
+                            </li>
+                        </ul>
+                    </div>
                 </div>
             </div>
         </main>
@@ -242,21 +277,10 @@
         </div>
     </div>
 
+    <script src="/static/theme_picker.js?v={{ asset_version }}"></script>
     <script src="/static/qrcode.min.js"></script>
-    <script src="/static/app_hub.js?v={{ app_version }}"></script>
+    <script src="/static/app_hub.js?v={{ asset_version }}"></script>
     <script>
-        window.toggleKronoTheme = function () {
-            var cur = document.documentElement.getAttribute("data-theme") || "light";
-            var next = cur === "light" ? "dark" : "light";
-            document.documentElement.setAttribute("data-theme", next);
-            try { localStorage.setItem("krono_theme", next); } catch (e) {}
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute("content", next === "dark" ? "#0C0E13" : "#F8F7F4");
-            if (window.AndroidApp && typeof window.AndroidApp.setSystemBarTheme === "function") {
-                try { window.AndroidApp.setSystemBarTheme(next); } catch (e) {}
-            }
-        };
-
         document.addEventListener("DOMContentLoaded", function () {
             var pwBtn = document.getElementById("btn-toggle-pw");
             var pwInput = document.getElementById("password");
@@ -275,34 +299,52 @@
                 umsagc: "Authenticates directly against umsagc.in/student/login.php."
             };
             var hintEl = document.getElementById("portal-source-hint");
+            var segCtrl = document.getElementById("portal-segment-control");
             document.querySelectorAll('input[name="portal_source"]').forEach(function (radio) {
                 radio.addEventListener("change", function () {
                     if (hintEl && hintMap[radio.value]) hintEl.textContent = hintMap[radio.value];
+                    if (segCtrl) segCtrl.setAttribute("data-active-index", radio.getAttribute("data-seg-idx") || "0");
                 });
             });
 
             var form = document.getElementById("krono-login-form");
-            var submitBtn = document.getElementById("btn-login-submit");
-            var btnText = document.getElementById("btn-login-text");
-            var btnArrow = document.getElementById("btn-login-arrow");
-            var btnSpinner = document.getElementById("btn-login-spinner");
-            var statusEl = document.getElementById("login-submit-status");
+            var formContent = document.getElementById("login-form-content");
+            var syncPanel = document.getElementById("login-sync-panel");
             var topProgress = document.getElementById("login-top-progress");
             var vaultCb = document.getElementById("save_vault_cb");
             var vaultHidden = document.getElementById("save_vault_hidden");
+            var stepCheckSvg = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
+            function markStep(stepNum) {
+                [1, 2, 3].forEach(function (n) {
+                    var el = document.getElementById("sync-step-" + n);
+                    if (!el) return;
+                    var dot = el.querySelector(".sync-step-dot");
+                    if (n < stepNum) {
+                        el.className = "sync-step-item is-done";
+                        if (dot) dot.innerHTML = stepCheckSvg;
+                    } else if (n === stepNum) {
+                        el.className = "sync-step-item is-active";
+                        if (dot) dot.innerHTML = "";
+                    } else {
+                        el.className = "sync-step-item";
+                        if (dot) dot.innerHTML = "";
+                    }
+                });
+            }
 
             if (form) {
                 form.addEventListener("submit", function () {
                     if (vaultCb && vaultHidden) {
                         vaultHidden.disabled = vaultCb.checked;
                     }
-                    if (submitBtn) submitBtn.disabled = true;
-                    if (btnText) btnText.textContent = "Authenticating & syncing...";
-                    if (btnArrow) btnArrow.style.display = "none";
-                    if (btnSpinner) btnSpinner.style.display = "inline-block";
                     if (topProgress) topProgress.classList.add("is-active");
-                    if (statusEl) {
-                        statusEl.textContent = "Fetching attendance, profile, marksheets, and fees fresh from the portal.";
+                    if (formContent && syncPanel) {
+                        formContent.style.display = "none";
+                        syncPanel.classList.add("is-visible");
+                        markStep(1);
+                        setTimeout(function () { markStep(2); }, 900);
+                        setTimeout(function () { markStep(3); }, 2200);
                     }
                 });
             }

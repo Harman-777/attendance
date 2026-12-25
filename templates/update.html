@@ -11,14 +11,17 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app_hub.css?v={{ app_version }}">
-    <link rel="stylesheet" href="/static/style.css?v={{ app_version }}">
+    <link rel="stylesheet" href="/static/app_hub.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
     <script>
         (function() {
-            var savedTheme = localStorage.getItem("krono_theme") || "light";
+            var colors = { light: "#F8F7F4", dark: "#0C0E13", bronze: "#0D0D0F", oxford: "#F6F7F4", slate: "#F2F4F7", pine: "#0B1210" };
+            var savedTheme = "light";
+            try { savedTheme = localStorage.getItem("krono_theme") || "light"; } catch (e) {}
+            if (!colors[savedTheme]) savedTheme = "light";
             document.documentElement.setAttribute("data-theme", savedTheme);
             var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute("content", savedTheme === "dark" ? "#0C0E13" : "#F8F7F4");
+            if (meta) meta.setAttribute("content", colors[savedTheme]);
         })();
     </script>
 </head>
@@ -33,9 +36,8 @@
             </svg>
             <span>Krono</span>
         </a>
-        <button type="button" class="krono-theme-toggle" onclick="toggleKronoTheme()" aria-label="Toggle theme" title="Switch light or dark theme">
-            <svg class="theme-sun-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-            <svg class="theme-moon-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <button type="button" class="krono-theme-toggle" onclick="openKronoThemePicker(this)" aria-label="Choose theme" title="Choose appearance theme">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
         </button>
     </div>
 
@@ -90,21 +92,10 @@
         </div>
     </main>
 
+    <script src="/static/theme_picker.js?v={{ asset_version }}"></script>
     <script>
         const EXTERNAL_APK_DOWNLOAD_URL = "https://github.com/Harman-777/attendance/raw/main/static/apk/Krono.apk";
         const GITHUB_BROWSER_INTENT_URL = "intent://github.com/Harman-777/attendance/raw/main/static/apk/Krono.apk#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end";
-
-        window.toggleKronoTheme = function () {
-            var cur = document.documentElement.getAttribute("data-theme") || "light";
-            var next = cur === "light" ? "dark" : "light";
-            document.documentElement.setAttribute("data-theme", next);
-            try { localStorage.setItem("krono_theme", next); } catch (e) {}
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute("content", next === "dark" ? "#0C0E13" : "#F8F7F4");
-            if (window.AndroidApp && typeof window.AndroidApp.setSystemBarTheme === "function") {
-                try { window.AndroidApp.setSystemBarTheme(next); } catch (e) {}
-            }
-        };
 
         function escapeText(value) {
             return String(value || "").replace(/[&<>"']/g, function (c) {

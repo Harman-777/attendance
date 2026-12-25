@@ -59,7 +59,7 @@ app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
 
 APP_VERSION = "3.6"
 APP_VERSION_CODE = 18
-ASSET_VERSION = "3.6.1"
+ASSET_VERSION = "3.7.0"
 
 # 1. Deterministic Serverless Secret Key (Prevents cold-start invalidation on Vercel without predictable fallbacks)
 secret_key = os.environ.get("SECRET_KEY", "").strip()

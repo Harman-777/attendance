@@ -215,7 +215,7 @@
 }
 .krono-banner-btn {
     background: var(--accent-primary);
-    color: #FFFFFF;
+    color: var(--accent-ink, #FFFFFF);
     border: none;
     border-radius: 8px;
     padding: 8px 14px;
@@ -321,8 +321,8 @@
 }
 .btn-hub-action svg { flex-shrink: 0; }
 .btn-hub-action span { text-align: center; line-height: 1.25; }
-.btn-hub-primary { background: var(--accent-primary); color: #FFFFFF; }
-.btn-hub-primary:hover { background: var(--accent-hover); color: #FFFFFF; }
+.btn-hub-primary { background: var(--accent-primary); color: var(--accent-ink, #FFFFFF); }
+.btn-hub-primary:hover { background: var(--accent-hover); color: var(--accent-ink, #FFFFFF); }
 [data-theme="dark"] .btn-hub-primary { background: #2563EB; color: #FFFFFF; }
 [data-theme="dark"] .btn-hub-primary:hover { background: #1D4ED8; color: #FFFFFF; }
 [data-theme="dark"] .krono-banner-btn { background: #2563EB; color: #FFFFFF; }

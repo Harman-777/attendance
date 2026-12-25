@@ -1,33 +1,8 @@
 // ==========================================================================
-// Krono v3.4 — Theme Controller & Live Workspace Engine
+// Krono v3.7 — Live Workspace Engine (Bars & Rings, Exact Skip Math, Modules)
+// Theme switching is managed cleanly by /static/theme_picker.js.
 // ==========================================================================
-window.initKronoTheme = function () {
-    var theme = localStorage.getItem("krono_theme") || "light";
-    document.documentElement.setAttribute("data-theme", theme);
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-        meta.setAttribute("content", theme === "dark" ? "#0C0E13" : "#F8F7F4");
-    }
-    if (window.AndroidApp && typeof window.AndroidApp.setSystemBarTheme === "function") {
-        try { window.AndroidApp.setSystemBarTheme(theme); } catch (e) {}
-    }
-};
-
-window.toggleKronoTheme = function () {
-    var cur = document.documentElement.getAttribute("data-theme") || "light";
-    var next = cur === "light" ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", next);
-    try { localStorage.setItem("krono_theme", next); } catch (e) {}
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-        meta.setAttribute("content", next === "dark" ? "#0C0E13" : "#F8F7F4");
-    }
-    if (window.AndroidApp && typeof window.AndroidApp.setSystemBarTheme === "function") {
-        try { window.AndroidApp.setSystemBarTheme(next); } catch (e) {}
-    }
-};
-
-window.initKronoTheme();
+var RING_CIRCUMFERENCE = 251.33;
 
 function escapeHtml(value) {
     if (value === null || value === undefined) return "";
@@ -195,8 +170,9 @@ document.addEventListener("DOMContentLoaded", function () {
         var idx = card.getAttribute("data-idx");
         var p = parseInt(card.getAttribute("data-present"), 10) || 0;
         var t = parseInt(card.getAttribute("data-total"), 10) || 0;
+        var origP = parseInt(card.getAttribute("data-orig-p"), 10) || 0;
+        var origT = parseInt(card.getAttribute("data-orig-t"), 10) || 0;
         var target = getEffectiveTarget();
-        var targetDec = target / 100.0;
 
         var pct = t > 0 ? (p / t) * 100 : 0;
         var nextAtt = ((p + 1) / (t + 1)) * 100;
@@ -204,39 +180,80 @@ document.addEventListener("DOMContentLoaded", function () {
 
         var pctEl = document.getElementById("pct-" + idx);
         var barEl = document.getElementById("bar-" + idx);
+        var ringFillEl = document.getElementById("ring-fill-" + idx);
+        var ringPctEl = document.getElementById("ring-pct-" + idx);
+        var ringCountEl = document.getElementById("ring-count-" + idx);
         var countEl = document.getElementById("count-" + idx);
         var nextAttEl = document.getElementById("next-att-" + idx);
         var nextSkipEl = document.getElementById("next-skip-" + idx);
         var boxEl = document.getElementById("status-box-" + idx);
+        var simBadgeEl = document.getElementById("sim-badge-" + idx);
 
         var isExempt = card.getAttribute("data-exempt") === "true";
         var portalStatus = card.getAttribute("data-portal-status") || "";
-        var isSafe = pct >= target;
-        var bunks = isSafe && t > 0 ? Math.floor((p - targetDec * t) / targetDec) : 0;
+        // Exact integer math avoids floating-point off-by-one bugs (e.g., 15/20 = 75% exactly)
+        var isSafe = t > 0 ? (100 * p >= target * t) : true;
+        var skips = (isSafe && t > 0) ? Math.floor((100 * p - target * t) / target) : 0;
         var barColor = isExempt ? "var(--border-strong)" : (isSafe ? "var(--status-present-text)" : "var(--status-absent-text)");
-        if (!isExempt && isSafe && bunks <= 2 && t > 0) barColor = "var(--status-warn-text)";
+        if (!isExempt && isSafe && skips <= 2 && t > 0) barColor = "var(--status-warn-text)";
+
+        // Simulated state signifier (reveals badge & Reset button only after user taps +1 Attend / +1 Skip)
+        var dp = p - origP;
+        var dt = t - origT;
+        var ds = dt - dp;
+        var isSimulated = !isExempt && (dp !== 0 || dt !== 0);
+        card.classList.toggle("is-simulated", isSimulated);
+        if (simBadgeEl) {
+            if (!isSimulated) {
+                simBadgeEl.textContent = "";
+            } else if (dp > 0 && ds === 0) {
+                simBadgeEl.textContent = "Simulated (+" + dp + " attend)";
+            } else if (ds > 0 && dp === 0) {
+                simBadgeEl.textContent = "Simulated (+" + ds + (ds === 1 ? " skip)" : " skips)");
+            } else {
+                simBadgeEl.textContent = "Simulated (+" + dp + "a, +" + ds + "s)";
+            }
+        }
 
         card.classList.remove("safe-border", "warn-border", "danger-border", "exempt-border");
         if (isExempt) {
             card.classList.add("exempt-border");
         } else if (t > 0) {
             if (!isSafe) card.classList.add("danger-border");
-            else if (bunks <= 2) card.classList.add("warn-border");
+            else if (skips <= 2) card.classList.add("warn-border");
             else card.classList.add("safe-border");
         }
 
+        var statusCls = isExempt ? "pct-exempt" : (!isSafe ? "pct-danger" : (skips <= 2 && t > 0 ? "pct-warn" : "pct-safe"));
         if (pctEl) {
             if (isExempt && t === 0) {
                 pctEl.textContent = "Exempt";
                 pctEl.className = "pct-display tabular-nums pct-exempt";
             } else {
                 pctEl.textContent = pct.toFixed(2) + "%";
-                pctEl.className = "pct-display tabular-nums " + (isSafe ? "pct-safe" : "pct-danger");
+                pctEl.className = "pct-display tabular-nums " + statusCls;
             }
         }
         if (barEl) {
             barEl.style.width = isExempt && t === 0 ? "100%" : Math.min(pct, 100) + "%";
             barEl.style.background = barColor;
+        }
+        if (ringFillEl) {
+            var ringPctVal = (isExempt && t === 0) ? 100 : Math.min(pct, 100);
+            ringFillEl.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - ringPctVal / 100)).toFixed(2);
+            ringFillEl.style.stroke = barColor;
+        }
+        if (ringPctEl) {
+            if (isExempt && t === 0) {
+                ringPctEl.textContent = "—";
+                ringPctEl.className = "sub-ring-pct tabular-nums pct-exempt";
+            } else {
+                ringPctEl.textContent = Math.round(pct) + "%";
+                ringPctEl.className = "sub-ring-pct tabular-nums " + statusCls;
+            }
+        }
+        if (ringCountEl) {
+            ringCountEl.textContent = p + "/" + t;
         }
         if (countEl) {
             countEl.innerHTML = "Attended <b>" + p + "</b> / <b>" + t + "</b> classes";
@@ -250,12 +267,16 @@ document.addEventListener("DOMContentLoaded", function () {
             } else if (t === 0) {
                 boxEl.textContent = "No classes held yet.";
             } else if (isSafe) {
-                boxEl.textContent = bunks <= 2
-                    ? "Tight margin: " + bunks + " safe skip(s) for " + target + "%."
-                    : "Safe standing. " + bunks + " skips available for " + target + "%.";
+                if (skips === 0) {
+                    boxEl.textContent = "0 skips left · Don't miss next class for " + target + "%.";
+                } else {
+                    var skipWord = skips === 1 ? "class" : "classes";
+                    boxEl.textContent = (skips <= 2 ? "Tight · " : "") + "Can skip " + skips + " " + skipWord + " for " + target + "%.";
+                }
             } else {
-                var needed = Math.ceil((targetDec * t - p) / (1.0 - targetDec));
-                boxEl.textContent = "Below " + target + "%. Attend next " + needed + " classes.";
+                var needed = Math.ceil((target * t - 100 * p) / (100 - target));
+                var needWord = needed === 1 ? "class" : "classes";
+                boxEl.textContent = "Below " + target + "% · Attend next " + needed + " " + needWord + ".";
             }
         }
     }
@@ -342,17 +363,21 @@ document.addEventListener("DOMContentLoaded", function () {
     function renderSubjectsDynamically(subjects) {
         var grid = document.getElementById("subject-grid-container");
         if (!grid || !Array.isArray(subjects)) return;
+        var countMeta = document.getElementById("subjects-count-meta");
+        if (countMeta) countMeta.textContent = String(subjects.length);
         var html = "";
         subjects.forEach(function (s, idx) {
             var isEx = Boolean(s.is_exempt);
             var cls = isEx ? "exempt-border" : (s.danger_level === "critical" ? "danger-border" : (s.danger_level === "warning" ? "warn-border" : "safe-border"));
             var pctCls = isEx ? "pct-exempt" : (s.pct >= 75 ? "pct-safe" : "pct-danger");
-            var metaRow = (s.subject_type || s.portal_status)
-                ? '<div class="sub-card-meta-row">' +
-                  (s.subject_type ? '<span class="sub-type-pill">' + escapeHtml(s.subject_type) + '</span>' : '') +
-                  (s.portal_status ? '<span class="sub-status-pill' + (isEx ? ' is-exempt' : '') + '">' + escapeHtml(s.portal_status) + '</span>' : '') +
-                  '</div>'
-                : '';
+            var pctVal = isEx ? 100 : Math.min(Number(s.pct || 0), 100);
+            var ringOffset = (RING_CIRCUMFERENCE * (1 - pctVal / 100)).toFixed(2);
+            var metaRow =
+                '<div class="sub-card-meta-row">' +
+                (s.subject_type ? '<span class="sub-type-pill">' + escapeHtml(s.subject_type) + '</span>' : '') +
+                (s.portal_status ? '<span class="sub-status-pill' + (isEx ? ' is-exempt' : '') + '">' + escapeHtml(s.portal_status) + '</span>' : '') +
+                '<span class="sim-delta-badge" id="sim-badge-' + idx + '"></span>' +
+                '</div>';
             var cumRow = (s.planned && s.cumulative_pct !== null && s.cumulative_pct !== undefined)
                 ? '<p class="sub-cum-note tabular-nums" id="cum-' + idx + '">Cumulative: ' + s.cumulative_pct + '% of ' + s.planned + ' planned</p>'
                 : '';
@@ -361,15 +386,30 @@ document.addEventListener("DOMContentLoaded", function () {
                 ' data-present="' + s.present + '" data-total="' + s.total + '" data-orig-p="' + s.present + '" data-orig-t="' + s.total + '"' +
                 ' data-exempt="' + (isEx ? "true" : "false") + '" data-portal-status="' + escapeHtml(s.portal_status || "") + '">' +
                 metaRow +
+                '<div class="sub-bar-layout">' +
                 '<h4>' + escapeHtml(s.name) + '</h4>' +
                 '<div class="pct-display tabular-nums ' + pctCls + '" id="pct-' + idx + '">' + (isEx ? 'Exempt' : s.pct + '%') + '</div>' +
-                '<div class="progress-track"><div class="progress-fill" id="bar-' + idx + '" data-pct="' + (isEx ? 100 : s.pct) + '"></div></div>' +
+                '<div class="progress-track"><div class="progress-fill" id="bar-' + idx + '" data-pct="' + pctVal + '"></div></div>' +
                 '<p class="sub-count tabular-nums" id="count-' + idx + '">Attended <b>' + s.present + '</b> / <b>' + s.total + '</b> classes</p>' +
                 cumRow +
+                '</div>' +
+                '<div class="sub-ring-layout">' +
+                '<div class="sub-ring-wrap">' +
+                '<svg class="sub-ring-svg" viewBox="0 0 96 96" aria-hidden="true">' +
+                '<circle class="sub-ring-track" cx="48" cy="48" r="40"></circle>' +
+                '<circle class="sub-ring-progress" id="ring-fill-' + idx + '" cx="48" cy="48" r="40" stroke-dasharray="251.33" stroke-dashoffset="' + ringOffset + '"></circle>' +
+                '</svg>' +
+                '<div class="sub-ring-center">' +
+                '<span class="sub-ring-pct tabular-nums ' + pctCls + '" id="ring-pct-' + idx + '">' + (isEx ? '—' : Math.round(Number(s.pct || 0)) + '%') + '</span>' +
+                '<span class="sub-ring-count tabular-nums" id="ring-count-' + idx + '">' + s.present + '/' + s.total + '</span>' +
+                '</div></div>' +
+                '<div class="sub-ring-info"><h4>' + escapeHtml(s.name) + '</h4>' +
+                '<p class="sub-count tabular-nums">' + (isEx ? escapeHtml(s.portal_status || 'Online / NPTEL') : '<b>' + s.present + '</b> of <b>' + s.total + '</b> attended') + '</p>' +
+                cumRow + '</div></div>' +
+                '<div class="sim-box" id="status-box-' + idx + '">' + escapeHtml(s.status_msg || "") + '</div>' +
                 '<div class="impact-strip tabular-nums">' +
                 '<span class="impact-att" id="next-att-' + idx + '">Next attend: --%</span>' +
                 '<span class="impact-skip" id="next-skip-' + idx + '">Next skip: --%</span></div>' +
-                '<div class="sim-box" id="status-box-' + idx + '">' + escapeHtml(s.status_msg || "") + '</div>' +
                 (isEx ? '' : (
                     '<div class="btn-group">' +
                     '<button type="button" class="btn-att sim-action" data-idx="' + idx + '" data-add-p="1" data-add-t="1">+1 Attend</button>' +
@@ -410,6 +450,7 @@ document.addEventListener("DOMContentLoaded", function () {
             var curVal = parseFloat(targetSlider.value) || 75;
             var pct = Math.max(0, Math.min(100, ((curVal - minVal) / (maxVal - minVal)) * 100));
             targetSlider.style.setProperty("--slider-pct", pct + "%");
+            targetSlider.disabled = medicalMode;
         }
         if (targetLabel) {
             targetLabel.textContent = getEffectiveTarget() + "%";
@@ -419,6 +460,31 @@ document.addEventListener("DOMContentLoaded", function () {
             sliderZone.classList.toggle("is-medical-active", medicalMode);
         }
     }
+
+    // Bars vs Circular Rings View Mode Switcher (persisted in localStorage)
+    var subjGridEl = document.getElementById("subject-grid-container");
+    var btnViewBars = document.getElementById("btn-view-bars");
+    var btnViewRings = document.getElementById("btn-view-rings");
+
+    function applySubjectViewMode(mode) {
+        var useRings = mode === "rings";
+        if (subjGridEl) subjGridEl.classList.toggle("view-rings", useRings);
+        if (btnViewBars) {
+            btnViewBars.classList.toggle("active", !useRings);
+            btnViewBars.setAttribute("aria-pressed", !useRings ? "true" : "false");
+        }
+        if (btnViewRings) {
+            btnViewRings.classList.toggle("active", useRings);
+            btnViewRings.setAttribute("aria-pressed", useRings ? "true" : "false");
+        }
+        try { localStorage.setItem("krono_view_mode", useRings ? "rings" : "bars"); } catch (e) {}
+    }
+
+    if (btnViewBars) btnViewBars.addEventListener("click", function () { applySubjectViewMode("bars"); });
+    if (btnViewRings) btnViewRings.addEventListener("click", function () { applySubjectViewMode("rings"); });
+    var savedViewMode = "bars";
+    try { savedViewMode = localStorage.getItem("krono_view_mode") || "bars"; } catch (e) {}
+    applySubjectViewMode(savedViewMode);
 
     if (targetSlider) {
         targetSlider.addEventListener("input", function () {
@@ -1123,7 +1189,33 @@ document.addEventListener("DOMContentLoaded", function () {
 
     var activeModuleFilter = "all";
     var moduleSearchInput = document.getElementById("modules-search-input");
+    function syncVisibleModulePills() {
+        var counts = {};
+        var total = 0;
+        document.querySelectorAll("#academics-dynamic-container .module-card").forEach(function (card) {
+            var cat = card.getAttribute("data-category") || "portal_modules";
+            counts[cat] = (counts[cat] || 0) + 1;
+            total++;
+        });
+        document.querySelectorAll(".module-filter-pill").forEach(function (pill) {
+            var f = pill.getAttribute("data-filter") || "all";
+            if (f === "all") {
+                pill.style.display = total > 0 ? "" : "none";
+                return;
+            }
+            var hasItems = (counts[f] || 0) > 0;
+            pill.style.display = hasItems ? "" : "none";
+            if (!hasItems && activeModuleFilter === f) {
+                activeModuleFilter = "all";
+            }
+        });
+        document.querySelectorAll(".module-filter-pill").forEach(function (pill) {
+            pill.classList.toggle("active", (pill.getAttribute("data-filter") || "all") === activeModuleFilter);
+        });
+    }
+
     function applyModuleFilters() {
+        syncVisibleModulePills();
         var q = moduleSearchInput ? moduleSearchInput.value.trim().toLowerCase() : "";
         document.querySelectorAll("#academics-dynamic-container .module-card").forEach(function (card) {
             var cat = card.getAttribute("data-category") || "portal_modules";
@@ -1142,6 +1234,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (moduleSearchInput) {
         moduleSearchInput.addEventListener("input", applyModuleFilters);
     }
+    syncVisibleModulePills();
 
     window.renderProfileTabDynamically = function (profile, studentName, incharge, portalLabel) {
         if (studentName && studentName.toLowerCase() !== "student") {
@@ -1159,7 +1252,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         if (portalLabel) {
             portalData.portal_label = portalLabel;
-            ["active-portal-pill", "profile-portal-label", "password-portal-label"].forEach(function (id) {
+            ["active-portal-pill", "active-portal-pill-mobile", "profile-portal-label", "password-portal-label"].forEach(function (id) {
                 var el = document.getElementById(id);
                 if (el) el.textContent = portalLabel;
             });
@@ -1234,6 +1327,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     var tOk = syncPill.querySelector(".sync-pill-text");
                     if (tOk) tOk.innerHTML = 'Synced · <span id="sync-time-badge">' + escapeHtml(res.last_synced || "Just now") + '</span>';
                 }
+                var mobileSyncTime = document.getElementById("sync-time-badge-mobile");
+                if (mobileSyncTime) mobileSyncTime.textContent = res.last_synced || "Just now";
 
                 // KPI Strip
                 var overallEl = document.getElementById("overall-pct-display");
@@ -1266,9 +1361,11 @@ document.addEventListener("DOMContentLoaded", function () {
                 // Today's attendance — STRICTLY show ONLY today's lectures (never prior dates)
                 var dateBadge = document.getElementById("today-date-badge");
                 if (dateBadge && res.today_date) dateBadge.textContent = res.today_date;
+                var todayBanner = document.getElementById("today-live-banner");
                 var todayBody = document.getElementById("today-live-attendance-body");
                 if (todayBody) {
                     if (res.today_attendance && res.today_attendance.length > 0) {
+                        if (todayBanner) todayBanner.classList.remove("is-compact");
                         todayBody.innerHTML = '<div class="today-list" id="today-list">' + res.today_attendance.map(function (item) {
                             var isPres = item.status === "PRESENT";
                             return '<div class="today-pill"><span class="today-subj-name">' + escapeHtml(item.subject) + '</span>' +
@@ -1277,11 +1374,12 @@ document.addEventListener("DOMContentLoaded", function () {
                                 '</div></div>';
                         }).join("") + '</div>';
                     } else {
+                        if (todayBanner) todayBanner.classList.add("is-compact");
                         var lastLine = res.latest_attendance_date
-                            ? '<p class="today-last-recorded">Last attendance recorded on portal: <span class="mono-text">' + escapeHtml(res.latest_attendance_date) +
-                              '</span> · <button type="button" id="btn-jump-latest-cal" class="btn-inline-link jump-cal-date-btn" data-date="' + escapeHtml(res.latest_attendance_date) + '">View in Calendar</button></p>'
+                            ? '<p class="today-last-recorded">Last recorded: <span class="mono-text">' + escapeHtml(res.latest_attendance_date) +
+                              '</span> · <button type="button" id="btn-jump-latest-cal" class="btn-inline-link jump-cal-date-btn" data-date="' + escapeHtml(res.latest_attendance_date) + '">View →</button></p>'
                             : '';
-                        todayBody.innerHTML = '<p id="today-empty-msg" class="muted-note">No lectures marked for today (' + escapeHtml(res.today_date || "today") + ') yet.</p>' + lastLine;
+                        todayBody.innerHTML = '<p id="today-empty-msg" class="muted-note">No lectures today.</p>' + lastLine;
                     }
                 }
 
